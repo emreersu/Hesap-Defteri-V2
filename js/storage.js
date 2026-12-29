@@ -50,15 +50,18 @@
   }
 
   function load(key, fallback) {
-    try { return safeParse(localStorage.getItem(key), fallback); }
-    catch (e) { return fallback; }
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw == null) return fallback;
+      try { return JSON.parse(raw); } catch (e) { return raw; } // eski düz metin değerler
+    } catch (e) { return fallback; }
   }
 
   // Her yazma burada; hata olursa sessizce yutulmaz, uygulamaya bildirilir.
   function save(key, value) {
     if (!key.startsWith(PREFIX)) throw new Error('v2 yalnızca kendi anahtarlarına yazar: ' + key);
     try {
-      localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
+      localStorage.setItem(key, JSON.stringify(value));
       if (lastError) { lastError = null; if (onError) onError(null); }
       return true;
     } catch (e) {

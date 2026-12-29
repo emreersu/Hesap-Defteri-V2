@@ -5,7 +5,7 @@
 'use strict';
 const C = window.Core;
 const S = window.Store;
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.0.1';
 const CURRENCIES = C.CURRENCIES; // ['TRY','EUR','USD']
 const CUR_SYMBOL = { TRY: '₺', EUR: '€', USD: '$' };
 const CUR_NAME = { TRY: 'Türk Lirası', EUR: 'Euro', USD: 'Dolar' };
@@ -1231,6 +1231,8 @@ async function replaceAllWith(result, label){
   persistAll();
   processRecurring();
   rerenderAll();
+  S.save(S.KEYS.lastSnapshotDay, null);
+  setTimeout(dailySnapshot, 500);
   UI.toast('Veriler yüklendi', { actionLabel: 'Geri al', onAction: () => { if(restoreStateJSON(before)) UI.toast('Önceki veriler geri getirildi'); } });
   return true;
 }

@@ -15,6 +15,7 @@
   const PREFIX = 'hd2_';
   const KEYS = {
     entries: PREFIX + 'entries',
+    rateHistory: PREFIX + 'rate_history',
     recurring: PREFIX + 'recurring',
     budgets: PREFIX + 'budgets',
     settings: PREFIX + 'settings',

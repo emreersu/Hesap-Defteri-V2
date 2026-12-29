@@ -17,7 +17,7 @@
 <meta name="apple-mobile-web-app-title" content="Hesap Defteri v2">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=2.2.0">
+<link rel="stylesheet" href="css/app.css?v=2.3.0">
 </head>
 <body>
 <div class="app">
@@ -63,7 +63,14 @@
       </div>
 
       <div class="hero">
-        <div class="label" id="hero-label">Bakiye</div>
+        <div class="hero-top">
+          <div class="label" id="hero-label">Bakiye</div>
+          <div class="disp-cur" role="group" aria-label="Gösterim para birimi">
+            <button data-action="setReportCurrency" data-arg="TRY" class="active">₺</button>
+            <button data-action="setReportCurrency" data-arg="EUR">€</button>
+            <button data-action="setReportCurrency" data-arg="USD">$</button>
+          </div>
+        </div>
         <div class="amount" id="net-amount">₺0,00</div>
         <div class="hero-breakdown" id="hero-breakdown" style="display:none;"></div>
       </div>
@@ -82,6 +89,8 @@
           <div class="chip-value" id="chip-net">₺0,00</div>
         </div>
       </div>
+
+      <div class="conv-note" id="conv-note" hidden></div>
 
       <div class="chart-nav">
         <div class="chart-nav-title">Grafikler</div>
@@ -394,9 +403,9 @@
       <div class="set-group-label">Uygulama</div>
       <div class="set-group">
       <details class="set-item">
-        <summary><span class="set-title">Ana Para Birimi</span><span class="set-val" id="sv-report"></span></summary>
+        <summary><span class="set-title">Gösterim para birimi</span><span class="set-val" id="sv-report"></span></summary>
         <div class="set-body">
-        <div class="section-sub">Yatırım toplamları (ve Özet'teki birincil bakiye) bu para biriminde gösterilir. Yurt dışına taşınırsan buradan değiştirebilirsin.</div>
+        <div class="section-sub">Uygulamadaki bütün tutarlar, grafikler ve toplamlar bu para biriminde gösterilir. Kayıtlar girdiğin para biriminde saklanır, hiçbiri değişmez: harcama ve gelirler kendi günlerinin kuruyla, bakiye, birikim ve yatırımlar bugünkü kurla çevrilir. Özet ekranındaki ₺ € $ düğmeleriyle de hızlıca değiştirebilirsin.</div>
         <div class="method-toggle">
           <button id="report-cur-try" class="active" data-action="setReportCurrency" data-arg="TRY">₺ TL</button>
           <button id="report-cur-eur" data-action="setReportCurrency" data-arg="EUR">€ EUR</button>
@@ -586,9 +595,9 @@
       <div id="inv-panel-save" class="invest-panel" style="display:none;">
         <div class="section-title">Birikim Hedefi</div>
         <div class="section-sub">İlerleme, elindeki tüm yatırımların (döviz, altın, hisse, fon) güncel toplamından otomatik hesaplanır — istersen üstüne yatırım dışı (banka/nakit) birikimini de ekleyebilirsin.</div>
-        <div class="field"><label for="save-target">Hedef Tutar</label><input inputmode="decimal" autocomplete="off" type="text" id="save-target" data-input="renderSavings"></div>
+        <div class="field"><label for="save-target">Hedef Tutar (₺)</label><input inputmode="decimal" autocomplete="off" type="text" id="save-target" data-input="renderSavings"></div>
         <div class="field"><label for="save-date">Hedef Tarih</label><input type="date" id="save-date" data-input="renderSavings"></div>
-        <div class="field"><label for="save-extra">Ek Nakit / Banka Birikimi (yatırım dışı)</label><input inputmode="decimal" autocomplete="off" type="text" id="save-extra" placeholder="0" data-input="renderInvestTotals"></div>
+        <div class="field"><label for="save-extra">Ek Nakit / Banka Birikimi (₺, yatırım dışı)</label><input inputmode="decimal" autocomplete="off" type="text" id="save-extra" placeholder="0" data-input="renderInvestTotals"></div>
         <button class="save-btn neutral small" data-action="saveSavingsGoal">Kaydet</button>
 
         <div class="calc-card">
@@ -741,11 +750,11 @@
   </nav>
 </div>
 
-<script src="js/core.js?v=2.2.0"></script>
-<script src="js/storage.js?v=2.2.0"></script>
-<script src="js/ui.js?v=2.2.0"></script>
-<script src="js/app.js?v=2.2.0"></script>
-<script src="js/invest.js?v=2.2.0"></script>
-<script src="js/main.js?v=2.2.0"></script>
+<script src="js/core.js?v=2.3.0"></script>
+<script src="js/storage.js?v=2.3.0"></script>
+<script src="js/ui.js?v=2.3.0"></script>
+<script src="js/app.js?v=2.3.0"></script>
+<script src="js/invest.js?v=2.3.0"></script>
+<script src="js/main.js?v=2.3.0"></script>
 </body>
 </html>

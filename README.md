@@ -40,6 +40,13 @@ Adres: https://emreersu.github.io/Hesap-Defteri-V2/
 Eklenen özellikler: hareketlerde arama ve filtre, Excel için CSV dışa aktarma, defterde USD,
 taksitli gider, PIN ile uygulama kilidi, koyu tema.
 
+## 2.3.0: Gösterim para birimi
+
+- Ayarlar → Gösterim para birimi ya da Özet'teki ₺ € $ düğmeleriyle bütün tutarlar, grafikler, bütçeler ve toplamlar seçilen para biriminde gösterilir.
+- Kayıtlar girildiği para biriminde saklanır, hiçbiri değişmez. Harcama ve gelirler kendi günlerinin kuruyla çevrilir (o günün kuru internetten bir kez alınıp saklanır; yeni kayıtlarda kayda yazılır). Bakiye, birikim, altın ve hisseler bugünkü kurla çevrilir.
+- O günün kuru alınamazsa şimdilik bugünkü kur kullanılır ve Özet'te not düşülür.
+- Bütçe limitleri ₺ olarak girilir, başka para biriminde bugünkü kurla gösterilir.
+
 ## 2.2.0: Sade düzen
 
 Eski uygulamanın görünümü korunarak kullanım kolaylaştırıldı. Grafiklerin hepsi yerinde.

@@ -5,7 +5,7 @@
 'use strict';
 const C = window.Core;
 const S = window.Store;
-const APP_VERSION = '2.2.0';
+const APP_VERSION = '2.3.0';
 const CURRENCIES = C.CURRENCIES; // ['TRY','EUR','USD']
 const CUR_SYMBOL = { TRY: '₺', EUR: '€', USD: '$' };
 const CUR_NAME = { TRY: 'Türk Lirası', EUR: 'Euro', USD: 'Dolar' };
@@ -132,6 +132,79 @@ function toReportCurrency(amount, fromCur){
   if(!r){ missingRates.add(rc); return 0; }
   return t / r;
 }
+
+// ---------- gösterim para birimi ----------
+// Her kayıt girildiği para biriminde saklanır. Ekranlarda seçilen para birimine
+// çevrilir: harcama ve gelirler kaydın kendi günündeki kurla, eldeki bakiye ve
+// varlıklar bugünkü kurla. Kayıtların kendisi değişmez.
+function displayCurrency(){ return reportCurrency(); }
+let rateHistory = null; // { 'EUR|2026-12-09': 55.1 } — 1 birim = kaç ₺
+function loadRateHistory(){
+  if(!rateHistory){ const h = S.load(S.KEYS.rateHistory, {}); rateHistory = (h && typeof h === 'object') ? h : {}; }
+  return rateHistory;
+}
+let approxConversions = new Set();
+const neededRates = new Set();
+// Bir kaydın kendi günündeki kur (1 birim = kaç ₺).
+function rateOn(cur, date, e){
+  if(cur === 'TRY') return 1;
+  if(e && e.r && e.r[cur] > 0) return e.r[cur];
+  if(e && e.fxRate > 0 && e.currency === cur) return e.fxRate;
+  const h = loadRateHistory()[cur + '|' + date];
+  if(h > 0) return h;
+  neededRates.add(cur + '|' + date);
+  return null;
+}
+function convertEntryAmount(e, to){
+  if(e.currency === to) return e.amount;
+  let a = rateOn(e.currency, e.date, e), b = rateOn(to, e.date, e);
+  if(!a || !b){
+    // O günün kuru henüz yoksa bugünkü kur kullanılır (yaklaşık).
+    a = a || getRate(e.currency); b = b || getRate(to);
+    if(!a || !b){ missingRates.add(!a ? e.currency : to); return 0; }
+    approxConversions.add(e.id);
+  }
+  return C.round2(e.amount * a / b);
+}
+// Listeyi gösterim para birimine çevirir; orijinal kayıt _o alanında durur.
+function displayList(list, to){
+  const D = to || displayCurrency();
+  return list.map(e => e.currency === D ? e : ({ ...e, amount: convertEntryAmount(e, D), currency: D, _o: e }));
+}
+// Bugünkü kurla çeviri (bakiye ve varlıklar için).
+function convertToday(amount, from, to){
+  if(from === to) return amount;
+  const a = getRate(from), b = getRate(to);
+  if(!a || !b){ missingRates.add(!a ? from : to); return null; }
+  return amount * a / b;
+}
+// Gerekli günlerin kurlarını arka planda çeker ve saklar (bir kez).
+let rateFetchRunning = false;
+async function fetchNeededRates(){
+  if(rateFetchRunning || neededRates.size === 0 || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+  rateFetchRunning = true;
+  try{
+    const todo = [...neededRates].filter(k => !(loadRateHistory()[k] > 0)).slice(0, 60);
+    neededRates.clear();
+    let got = 0;
+    for(let i = 0; i < todo.length; i += 4){
+      const res = await Promise.all(todo.slice(i, i + 4).map(async k => {
+        const [cur, date] = k.split('|');
+        if(date > todayISO()) return false;
+        const r = await fetchHistoricalRate(cur, date);
+        if(r > 0){ rateHistory[k] = r; return true; }
+        return false;
+      }));
+      got += res.filter(Boolean).length;
+    }
+    if(got){
+      S.save(S.KEYS.rateHistory, rateHistory);
+      if(currentScreen === 'ozet') renderSummary();
+      else if(currentScreen === 'hareket') renderTxList(scopedEntries());
+    }
+  } finally { rateFetchRunning = false; }
+}
+function scheduleRateFetch(){ setTimeout(fetchNeededRates, 300); }
 
 // ---------- depolama ----------
 function persistEntries(){ return S.save(S.KEYS.entries, entries); }
@@ -420,6 +493,12 @@ function saveEntry(){
   const desc = C.cleanText($('f-desc').value) || category || (currentType==='Gider' ? 'Gider' : 'Gelir');
   const wasEditing = !!editingId;
   const base = { desc, category, type: currentType, method: currentMethod, currency: currentCurrency };
+  // Bugünün kaydıysa o günün kurları kayda yazılır; ileride başka para biriminde doğru gösterilsin diye.
+  if(date === todayISO()){
+    const r = {};
+    ['EUR','USD'].forEach(k => { if(rateSource(k) === 'live') r[k] = getRate(k); });
+    if(Object.keys(r).length) base.r = r;
+  }
   if(currentType === 'Gider') base.needWant = currentNeedWant;
 
   if(wasEditing){
@@ -427,6 +506,7 @@ function saveEntry(){
     if(idx > -1){
       const old = entries[idx];
       const next = { ...old, ...base, date, amount: C.round2(amount) };
+      if(!base.r && (date !== old.date)) delete next.r;
       if(currentType !== 'Gider') delete next.needWant;
       entries[idx] = next;
     }
@@ -635,7 +715,7 @@ function renderCategoryBlock(currency, txList, donutElId, listElId, type, budget
           <div class="cat-detail-row">
             <span class="d">${formatDate(e.date)}</span>
             <span class="n">${esc(e.desc)}</span>
-            <span class="a">${fmt(e.amount, e.currency)}</span>
+            <span class="a">${fmt(e.amount, e.currency)}${e._o ? `<small> (${fmt(e._o.amount, e._o.currency)})</small>` : ''}</span>
           </div>`).join('')}</div>`;
       }
       return `
@@ -650,9 +730,9 @@ function renderCategoryBlock(currency, txList, donutElId, listElId, type, budget
   }
 
   // Bütçe çubukları: ₺ gider bölümünde, aylık görünümde. Euro/dolar giderleri de ₺'ye çevrilip sayılır.
-  if(type === 'Gider' && currency === 'TRY' && isMonthLimitView() && budgetSpend){
+  if(type === 'Gider' && currency === displayCurrency() && isMonthLimitView() && budgetSpend){
     const rows = Object.keys(budgets).filter(cat => budgets[cat] > 0 && budgetSpend[cat] > 0).sort((a,b) => budgetSpend[b] - budgetSpend[a]).map(cat => {
-      const limit = budgets[cat];
+      const limit = budgetLimitIn(cat, currency);
       const val = budgetSpend[cat];
       const pct = Math.min(100, (val/limit)*100);
       const over = C.toCents(val) > C.toCents(limit);
@@ -660,7 +740,7 @@ function renderCategoryBlock(currency, txList, donutElId, listElId, type, budget
         <div class="cat-row">
           <div class="cat-top">
             <span class="cat-name"><span class="dot" style="background:${catColor(cat)};"></span>${esc(cat)} bütçesi</span>
-            <span class="cat-amt" style="${over?'color:var(--rust);':''}">${fmt(val,'TRY')} / ${fmt(limit,'TRY')}</span>
+            <span class="cat-amt" style="${over?'color:var(--rust);':''}">${fmt(val,currency)} / ${fmt(limit,currency)}</span>
           </div>
           <div class="cat-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}" aria-label="${esc(cat)} bütçesi"><div class="cat-fill" style="width:${pct}%;background:${over?'var(--rust)':'var(--ink)'};"></div></div>
         </div>`;
@@ -679,7 +759,7 @@ function spendByCategoryTRY(list){
 }
 
 function monthEntriesFor(currency, ym){
-  return entries.filter(e => e.currency === currency && e.date.slice(0,7) === ym);
+  return entriesInCurrency(currency).filter(e => e.date.slice(0,7) === ym);
 }
 
 function trendHtml(currency){
@@ -719,46 +799,80 @@ function methodSplitHtml(currency, giderList, showLabel){
 
 // Defterde kullanılan (ya da başlangıç bakiyesi girilmiş) yabancı para birimleri.
 function foreignCurrenciesInUse(){
-  return CURRENCIES.filter(c => c !== 'TRY' && (entries.some(e => e.currency === c) || (settings['initialBalance' + c] || 0) !== 0));
+  const D = displayCurrency();
+  return CURRENCIES.filter(c => c !== D && (entries.some(e => e.currency === c) || (settings['initialBalance' + c] || 0) !== 0));
+}
+// Bütçe limitleri ₺ olarak girilir; başka para biriminde bugünkü kurla gösterilir.
+function budgetLimitIn(cat, D){
+  const lim = budgets[cat];
+  if(!(lim > 0)) return 0;
+  const v = convertToday(lim, 'TRY', D);
+  return v == null ? 0 : C.round2(v);
+}
+function spendByCategoryIn(dList){
+  const out = {};
+  dList.filter(e => e.type === 'Gider').forEach(e => { out[e.category] = C.round2((out[e.category] || 0) + e.amount); });
+  return out;
+}
+function entriesInCurrency(currency){
+  return currency === displayCurrency() ? displayList(entries, currency) : entries.filter(e => e.currency === currency);
 }
 
 // ---------- özet ----------
 function renderSummary(){
   missingRates = new Set();
+  approxConversions = new Set();
+  const D = displayCurrency(), DS = CUR_SYMBOL[D];
   const list = scopedEntries();
   const foreign = foreignCurrenciesInUse();
   const hasForeign = foreign.length > 0;
 
-  const tryList = list.filter(e => e.currency === 'TRY');
-  const incomeTRY = sumType(tryList,'Gelir','TRY');
-  const expenseTRY = sumType(tryList,'Gider','TRY');
-  const netTRY = C.round2(incomeTRY - expenseTRY);
-  const openingTRY = openingBalance('TRY');
-  const closingTRY = C.round2(openingTRY + netTRY);
+  // Tüm kayıtlar gösterim para birimine (kendi günlerinin kuruyla) çevrilir.
+  const dList = displayList(list, D);
+  const income = sumType(dList,'Gelir',D);
+  const expense = sumType(dList,'Gider',D);
+  const net = C.round2(income - expense);
 
-  $('hero-label').textContent = 'Bakiye' + (hasForeign ? ' (₺)' : '') + ' — ' + periodLabel();
+  // Bakiye: her para biriminin kendi bakiyesi, bugünkü kurla D'ye çevrilip toplanır.
+  const closingOf = c => {
+    const cl = list.filter(e => e.currency === c);
+    return C.round2(openingBalance(c) + sumType(cl,'Gelir',c) - sumType(cl,'Gider',c));
+  };
+  const inUse = CURRENCIES.filter(c => c === D || foreign.includes(c));
+  let total = 0, totalOk = true;
+  inUse.forEach(c => { const v = convertToday(closingOf(c), c, D); if(v == null) totalOk = false; else total += v; });
+  total = C.round2(total);
+
   const netEl = $('net-amount');
-  netEl.textContent = fmt(closingTRY, 'TRY');
-  netEl.className = 'amount ' + (closingTRY >= 0 ? 'positive' : 'negative');
   const breakdownEl = $('hero-breakdown');
-  if(isMonthlyView()){
+  $('hero-label').textContent = (hasForeign ? `Toplam bakiye (${DS} karşılığı)` : `Bakiye (${DS})`) + ' — ' + periodLabel();
+  netEl.textContent = totalOk ? fmt(total, D) : '—';
+  netEl.className = 'amount ' + (total >= 0 ? 'positive' : 'negative');
+  const netLine = isMonthlyView() ? `Bu dönem: <b style="color:${net>=0?'var(--green)':'var(--rust)'};">${signed(net, D)}</b>` : '';
+  if(hasForeign){
+    const parts = inUse.map(c => fmt(closingOf(c), c)).join(' + ');
+    const rates = inUse.filter(c => c !== 'TRY').map(c => {
+      const r = getRate(c), src = rateSource(c);
+      return r ? `1 ${CUR_SYMBOL[c]} = ${r.toLocaleString('tr-TR', {maximumFractionDigits:4})} ₺${src === 'fallback' ? ' (yedek kur)' : ''}` : `${CUR_SYMBOL[c]} kuru yok`;
+    }).join(' · ');
     breakdownEl.style.display = 'block';
-    breakdownEl.innerHTML = `Devreden: <b>${fmt(openingTRY,'TRY')}</b> · Bu dönem: <b style="color:${netTRY>=0?'var(--green)':'var(--rust)'};">${signed(netTRY,'TRY')}</b>`;
+    breakdownEl.innerHTML = `${esc(parts)}${rates ? ' · ' + esc(rates) : ''}${totalOk ? '' : ' — kur için Yatırım ekranına bak'}${netLine ? '<br>' + netLine : ''}`;
+  } else if(isMonthlyView()){
+    breakdownEl.style.display = 'block';
+    breakdownEl.innerHTML = `Devreden: <b>${fmt(openingBalance(D), D)}</b> · ${netLine}`;
   } else breakdownEl.style.display = 'none';
-  $('chip-income').textContent = fmt(incomeTRY, 'TRY');
-  $('chip-expense').textContent = fmt(expenseTRY, 'TRY');
-  const netChip = $('chip-net');
-  netChip.textContent = fmt(netTRY, 'TRY');
-  netChip.style.color = netTRY >= 0 ? '' : 'var(--rust)';
 
-  // Yabancı para birimleri
-  let combinedTRY = closingTRY, combinedOk = true;
-  const blocks = foreign.map(c => {
+  $('chip-income').textContent = fmt(income, D);
+  $('chip-expense').textContent = fmt(expense, D);
+  const netChip = $('chip-net');
+  netChip.textContent = fmt(net, D);
+  netChip.style.color = net >= 0 ? '' : 'var(--rust)';
+
+  // Para birimine göre ayrı özetler (kendi para birimlerinde).
+  $('fx-summary-blocks').innerHTML = foreign.map(c => {
     const cl = list.filter(e => e.currency === c);
     const inc = sumType(cl, 'Gelir', c), exp = sumType(cl, 'Gider', c);
-    const net = C.round2(inc - exp), opening = openingBalance(c), closing = C.round2(opening + net);
-    const r = getRate(c);
-    if(r) combinedTRY += closing * r; else combinedOk = false;
+    const n = C.round2(inc - exp), opening = openingBalance(c), closing = C.round2(opening + n);
     return `<div class="section">
       <div class="section-title">${CUR_NAME[c]} (${CUR_SYMBOL[c]}) Özeti</div>
       <div class="chip-row">
@@ -766,90 +880,97 @@ function renderSummary(){
         <div class="chip expense"><div class="chip-label">Gider</div><div class="chip-value">${fmt(exp,c)}</div></div>
       </div>
       <div class="section-sub" style="margin-top:8px;">Bakiye (${CUR_SYMBOL[c]}): <b style="color:var(--ink);">${fmt(closing,c)}</b></div>
-      ${isMonthlyView() ? `<div class="section-sub">Devreden: <b style="color:var(--ink);">${fmt(opening,c)}</b> · Bu dönem: <b style="color:${net>=0?'var(--green)':'var(--rust)'};">${signed(net,c)}</b></div>` : ''}
+      ${isMonthlyView() ? `<div class="section-sub">Devreden: <b style="color:var(--ink);">${fmt(opening,c)}</b> · Bu dönem: <b style="color:${n>=0?'var(--green)':'var(--rust)'};">${signed(n,c)}</b></div>` : ''}
     </div>`;
   }).join('');
-  $('fx-summary-blocks').innerHTML = blocks;
-  const combinedBox = $('combined-box');
-  if(hasForeign){
-    const srcs = foreign.map(c => {
-      const r = getRate(c), src = rateSource(c);
-      return r ? `1 ${CUR_SYMBOL[c]} = ${r.toLocaleString('tr-TR', {maximumFractionDigits:4})} ₺${src === 'fallback' ? ' (yedek kur)' : ''}` : `${CUR_SYMBOL[c]} kuru yok`;
-    }).join(' · ');
-    combinedBox.innerHTML = '';
-    // Büyük rakam: tüm bakiyelerin ₺ karşılığı. Altında para birimi kırılımı.
-    if(combinedOk){
-      $('hero-label').textContent = 'Toplam bakiye (₺ karşılığı) — ' + periodLabel();
-      netEl.textContent = fmt(combinedTRY, 'TRY');
-      netEl.className = 'amount ' + (combinedTRY >= 0 ? 'positive' : 'negative');
-    }
-    const closings = foreign.map(c => fmt(C.round2(openingBalance(c) + sumType(list.filter(e => e.currency === c),'Gelir',c) - sumType(list.filter(e => e.currency === c),'Gider',c)), c));
-    breakdownEl.style.display = 'block';
-    breakdownEl.innerHTML = `${esc([fmt(closingTRY,'TRY'), ...closings].join(' + '))} · ${esc(srcs)}${combinedOk ? '' : ' — kur için Yatırım ekranına bak'}`
-      + (isMonthlyView() ? `<br>₺ devreden: <b>${fmt(openingTRY,'TRY')}</b> · Bu dönem: <b style="color:${netTRY>=0?'var(--green)':'var(--rust)'};">${signed(netTRY,'TRY')}</b>` : '');
-  } else combinedBox.innerHTML = '';
-  $('chip-foreign').hidden = !hasForeign;
-  $('chip-foreign').textContent = foreign.map(c => CUR_SYMBOL[c]).join(' ve ') + ' grafikleri';
+  $('combined-box').innerHTML = '';
+
+  // Başlıklar seçili para birimini gösterir.
+  const setTitle = (sel, txt) => { const el = document.querySelector(sel); if(el) el.textContent = txt; };
+  setTitle('#cat-section-try .section-title', `Kategoriye Göre Gider (${DS})`);
+  setTitle('#income-cat-section-try .section-title', `Kategoriye Göre Gelir (${DS})`);
+  setTitle('#needwant-section .section-title', `İhtiyaç / İstek / Tasarruf (${DS})`);
+  setTitle('#trend-section-try .section-title', `Aylık Trend — Bu Ay vs Geçen Ay (${DS})`);
+  setTitle('#income-alloc-section .section-title', `Gelirin Nereye Gittiği (${DS})`);
 
   // Ödeme yöntemi
-  const giderTRY = tryList.filter(e=>e.type==='Gider');
-  const kartTRY = C.sumMoney(giderTRY.filter(e=>e.method==='Kart'), e=>e.amount);
-  const nakitTRY = C.sumMoney(giderTRY.filter(e=>e.method==='Nakit'), e=>e.amount);
-  const totTRY = kartTRY + nakitTRY;
-  $('bar-card').style.width = (totTRY ? kartTRY/totTRY*100 : 0) + '%';
-  $('bar-cash').style.width = (totTRY ? nakitTRY/totTRY*100 : 0) + '%';
-  $('method-card-amt').textContent = fmt(kartTRY,'TRY');
-  $('method-cash-amt').textContent = fmt(nakitTRY,'TRY');
+  const giderD = dList.filter(e=>e.type==='Gider');
+  const kart = C.sumMoney(giderD.filter(e=>e.method==='Kart'), e=>e.amount);
+  const nakit = C.sumMoney(giderD.filter(e=>e.method==='Nakit'), e=>e.amount);
+  const tot = kart + nakit;
+  $('bar-card').style.width = (tot ? kart/tot*100 : 0) + '%';
+  $('bar-cash').style.width = (tot ? nakit/tot*100 : 0) + '%';
+  $('method-card-amt').textContent = fmt(kart, D);
+  $('method-cash-amt').textContent = fmt(nakit, D);
+  $('method-label-try').textContent = hasForeign ? `Tümü (${DS} karşılığı)` : `${DS} (${CUR_NAME[D]})`;
   $('method-label-try').style.display = hasForeign ? 'block' : 'none';
   $('method-foreign-blocks').innerHTML = foreign
     .map(c => methodSplitHtml(c, list.filter(e => e.currency === c && e.type === 'Gider'), true)).join('');
 
   // Kategoriler
-  const budgetSpend = spendByCategoryTRY(list);
-  renderCategoryBlock('TRY', giderTRY, 'donut-try', 'cat-list-try', 'Gider', budgetSpend);
-  const gelirTRY = tryList.filter(e=>e.type==='Gelir');
-  renderCategoryBlock('TRY', gelirTRY, 'donut-gelir-try', 'cat-list-gelir-try', 'Gelir');
+  const budgetSpend = spendByCategoryIn(dList);
+  renderCategoryBlock(D, giderD, 'donut-try', 'cat-list-try', 'Gider', budgetSpend);
+  const gelirD = dList.filter(e=>e.type==='Gelir');
+  renderCategoryBlock(D, gelirD, 'donut-gelir-try', 'cat-list-gelir-try', 'Gelir');
   $('cat-sections-foreign').innerHTML = foreign.map(c => ['Gider','Gelir'].map(t => `
     <div class="section">
-      <div class="section-title">Kategoriye Göre ${t} (${CUR_SYMBOL[c]})</div>
+      <div class="section-title">Kategoriye Göre ${t} (yalnızca ${CUR_SYMBOL[c]} kayıtları)</div>
       <div id="donut-${t}-${c}"></div><div id="cat-list-${t}-${c}"></div>
     </div>`).join('')).join('');
   foreign.forEach(c => ['Gider','Gelir'].forEach(t =>
     renderCategoryBlock(c, list.filter(e => e.currency === c && e.type === t), `donut-${t}-${c}`, `cat-list-${t}-${c}`, t)));
 
-  renderIncomeAllocation(giderTRY, incomeTRY);
-  renderNeedWantChart(giderTRY);
-  renderMoverInsight();
+  renderIncomeAllocation(giderD, income, D);
+  renderNeedWantChart(giderD, D);
+  renderMoverInsight(D);
 
   // Bütçe aşım bandı
   const alertBox = $('budget-alert-box');
   if(isMonthLimitView()){
-    const overCats = Object.keys(budgets).filter(cat => budgets[cat] > 0 && C.toCents(budgetSpend[cat] || 0) > C.toCents(budgets[cat]));
+    const overCats = Object.keys(budgets).filter(cat => {
+      const lim = budgetLimitIn(cat, D);
+      return lim > 0 && C.toCents(budgetSpend[cat] || 0) > C.toCents(lim);
+    });
     alertBox.innerHTML = overCats.length
       ? `<div class="budget-alert" role="status">⚠️ ${esc(periodLabel())} bütçe limitini aşan kategoriler: <b>${overCats.map(esc).join(', ')}</b></div>`
       : '';
   } else alertBox.innerHTML = '';
 
-  $('trend-try').innerHTML = trendHtml('TRY');
+  $('trend-try').innerHTML = trendHtml(D);
   $('trend-sections-foreign').innerHTML = foreign.map(c => `
     <div class="section">
-      <div class="section-title">Aylık Trend — Bu Ay vs Geçen Ay (${CUR_SYMBOL[c]})</div>
+      <div class="section-title">Aylık Trend — yalnızca ${CUR_SYMBOL[c]} kayıtları</div>
       <div class="trend-legend"><span><i class="dot" style="background:var(--green);"></i>Gelir</span><span><i class="dot" style="background:var(--rust);"></i>Gider</span></div>
       ${trendHtml(c)}
     </div>`).join('');
 
+  // Kur notu: çevrilen kayıt varsa nasıl çevrildiğini söyle.
+  const convNote = $('conv-note');
+  if(convNote){
+    const converted = dList.some(e => e._o);
+    convNote.hidden = !converted;
+    convNote.textContent = converted
+      ? `Farklı para birimindeki kayıtlar ${DS}'ye kendi günlerinin kuruyla çevrildi${approxConversions.size ? `; ${approxConversions.size} kaydın o günkü kuru henüz alınamadı, şimdilik bugünkü kur kullanıldı` : ''}. Bakiye bugünkü kurla hesaplanır.`
+      : '';
+  }
   $('chip-income-alloc').hidden = $('income-alloc-section').style.display === 'none';
+  $('chip-foreign').hidden = !hasForeign;
+  $('chip-foreign').textContent = foreign.map(c => CUR_SYMBOL[c]).join(' ve ') + ' kayıtları ayrı';
+  document.querySelectorAll('.disp-cur button').forEach(b => b.classList.toggle('active', b.dataset.arg === D));
   renderRecentList(list);
   if(currentScreen === 'hareket') renderTxList(list);
   renderBackupReminder();
   renderAttention();
+  scheduleRateFetch();
 }
 
 function txRowHtml(e, showDate){
   const tag = e.installment ? ` <span class="tx-badge">(taksit ${e.installment.index}/${e.installment.count})</span>`
     : (e.autoGenerated ? ' <span class="tx-badge">(otomatik)</span>' : '');
   const sign = e.type==='Gelir' ? '+' : '−';
-  const tryEq = e.currency !== 'TRY' && getRate(e.currency) ? `<small class="tx-eq">≈ ${fmt(toTRY(e.amount, e.currency),'TRY')}</small>` : '';
+  const D = displayCurrency();
+  const eqv = e.currency !== D ? convertEntryAmount(e, D) : 0;
+  const tryEq = e.currency !== D && eqv ? `<small class="tx-eq">≈ ${fmt(eqv, D)}</small>` : '';
   return `
       <div class="tx-row">
         <div class="tx-dot ${e.type==='Gelir'?'income':'expense'}" aria-hidden="true"></div>
@@ -954,10 +1075,10 @@ function renderTxList(scoped){
     const days = [];
     recent.forEach(e => { const last = days[days.length - 1]; if(last && last.date === e.date) last.items.push(e); else days.push({ date: e.date, items: [e] }); });
     txListEl.innerHTML = days.map(d => {
-      const tot = CURRENCIES.map(c => {
-        const net = C.round2(sumType(d.items,'Gelir',c) - sumType(d.items,'Gider',c));
-        return d.items.some(e => e.currency === c) ? (net >= 0 ? '+' : '−') + fmt(Math.abs(net), c) : '';
-      }).filter(Boolean).join(' · ');
+      const D = displayCurrency();
+      const dl = displayList(d.items, D);
+      const dn = C.round2(sumType(dl,'Gelir',D) - sumType(dl,'Gider',D));
+      const tot = (dl.some(e => e._o) ? '≈ ' : '') + (dn >= 0 ? '+' : '−') + fmt(Math.abs(dn), D);
       const dt = C.parseISO(d.date);
       const label = dt ? dt.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' }) : d.date;
       return `<div class="tx-day"><span>${esc(label)}</span><span>${esc(tot)}</span></div>${d.items.map(e => txRowHtml(e, false)).join('')}`;
@@ -983,7 +1104,8 @@ function buildCategoryTrendChart(cat, type, currency){
     const d = new Date(Number(ym.slice(0,4)), Number(ym.slice(5,7))-1, 1);
     months.push({ ym, label: d.toLocaleDateString('tr-TR', {month:'short'}) });
   }
-  const totals = months.map(({ym}) => C.sumMoney(entries.filter(e => e.category === cat && e.type === type && e.currency === currency && e.date.slice(0,7) === ym), e => e.amount));
+  const src = entriesInCurrency(currency);
+  const totals = months.map(({ym}) => C.sumMoney(src.filter(e => e.category === cat && e.type === type && e.date.slice(0,7) === ym), e => e.amount));
   const maxVal = Math.max(...totals, 1);
   const color = catColor(cat);
   const bars = totals.map((v, i) => `<div class="cat-trend-col">
@@ -993,7 +1115,8 @@ function buildCategoryTrendChart(cat, type, currency){
   return `<div class="cat-trend"><div class="cat-trend-title">Son 6 ay</div><div class="cat-trend-bars">${bars}</div></div>`;
 }
 
-function renderIncomeAllocation(giderTRY, incomeTRY){
+function renderIncomeAllocation(giderTRY, incomeTRY, cur){
+  cur = cur || 'TRY';
   const el = $('income-alloc-chart');
   const sectionEl = $('income-alloc-section');
   if(currentScope === 'month' || incomeTRY <= 0){ sectionEl.style.display = 'none'; return; }
@@ -1003,18 +1126,19 @@ function renderIncomeAllocation(giderTRY, incomeTRY){
   const leftover = C.round2(incomeTRY - spentTotal);
   const data = catEntries.map(([cat,val]) => ({ value: val, color: catColor(cat), label: cat }));
   if(leftover > 0) data.push({ value: leftover, color: '#2E5B8A', label: 'Harcanmayan (Net Tasarruf)' });
-  const svg = buildDonut(data, 140, 20, 'Gelirin Tamamı', fmt(incomeTRY, 'TRY'));
+  const svg = buildDonut(data, 140, 20, 'Gelirin Tamamı', fmt(incomeTRY, cur));
   const legend = data.map(d => `
     <div class="legend-row">
       <span class="legend-dot" style="background:${d.color};"></span>
       <span class="lbl">${esc(d.label)} <span style="color:var(--ink-soft);">· gelirin %${(d.value/incomeTRY*100).toFixed(1)}'i</span></span>
-      <span class="amt">${fmt(d.value,'TRY')}</span>
+      <span class="amt">${fmt(d.value,cur)}</span>
     </div>`).join('');
-  const note = leftover < 0 ? `<div class="fetch-warning" style="margin-top:10px;">Bu dönemde gelirinden ${fmt(Math.abs(leftover),'TRY')} fazla harcamışsın — negatif tasarruf.</div>` : '';
+  const note = leftover < 0 ? `<div class="fetch-warning" style="margin-top:10px;">Bu dönemde gelirinden ${fmt(Math.abs(leftover),cur)} fazla harcamışsın — negatif tasarruf.</div>` : '';
   el.innerHTML = `<div class="donut-wrap">${svg}<div class="donut-legend">${legend}</div></div>${note}`;
 }
 
-function renderNeedWantChart(giderTRY){
+function renderNeedWantChart(giderTRY, cur){
+  cur = cur || 'TRY';
   const el = $('needwant-chart');
   const sectionEl = $('needwant-section');
   const totals = { "İhtiyaç": 0, "İstek": 0, "Tasarruf": 0 };
@@ -1026,22 +1150,23 @@ function renderNeedWantChart(giderTRY){
   if(grand <= 0){ sectionEl.style.display = 'none'; return; }
   sectionEl.style.display = 'block';
   const data = NEED_WANT_TYPES.filter(t => totals[t] > 0).map(t => ({ label: t, value: totals[t], color: NEED_WANT_COLORS[t] }));
-  const svg = buildDonut(data, 140, 20, 'Toplam', fmt(grand, 'TRY'));
+  const svg = buildDonut(data, 140, 20, 'Toplam', fmt(grand, cur));
   const legend = data.map(d => `
     <div class="legend-row">
       <span class="legend-dot" style="background:${d.color};"></span>
       <span class="lbl">${d.label} <span style="color:var(--ink-soft);">· ${(d.value/grand*100).toFixed(0)}%</span></span>
-      <span class="amt">${fmt(d.value,'TRY')}</span>
+      <span class="amt">${fmt(d.value,cur)}</span>
     </div>`).join('');
   el.innerHTML = `<div class="donut-wrap">${svg}<div class="donut-legend">${legend}</div></div>`;
 }
 
 // Bu ay ile geçen ay arasında en çok değişen gider kategorisi (tüm para birimleri ₺ karşılığıyla).
-function renderMoverInsight(){
+function renderMoverInsight(cur){
+  cur = cur || displayCurrency();
   const el = $('mover-insight');
   const thisYM = nowYM(), lastYM = C.prevYM(thisYM);
-  const thisTotals = spendByCategoryTRY(entries.filter(e => e.date.slice(0,7) === thisYM));
-  const lastTotals = spendByCategoryTRY(entries.filter(e => e.date.slice(0,7) === lastYM));
+  const thisTotals = spendByCategoryIn(displayList(entries.filter(e => e.date.slice(0,7) === thisYM), cur));
+  const lastTotals = spendByCategoryIn(displayList(entries.filter(e => e.date.slice(0,7) === lastYM), cur));
   const allCats = new Set([...Object.keys(thisTotals), ...Object.keys(lastTotals)]);
   let best = null;
   allCats.forEach(cat => {
@@ -1054,10 +1179,10 @@ function renderMoverInsight(){
   const pctText = pct === null ? ' (yeni)' : ` (${isIncrease?'+':''}${pct.toFixed(0)}%)`;
   el.innerHTML = `
     <div class="mover-card">
-      <div class="mover-title">Ayın En Çok Değişen Kategorisi — geçen aya göre (₺ karşılığı)</div>
+      <div class="mover-title">Ayın En Çok Değişen Kategorisi — geçen aya göre (${CUR_SYMBOL[cur]} karşılığı)</div>
       <div class="mover-body">
         <span class="mover-cat">${isIncrease ? '📈' : '📉'} ${esc(best.cat)}</span>
-        <span class="mover-change" style="color:${isIncrease?'var(--rust)':'var(--green)'};">${signed(best.diff,'TRY')}${pctText}</span>
+        <span class="mover-change" style="color:${isIncrease?'var(--rust)':'var(--green)'};">${signed(best.diff,cur)}${pctText}</span>
       </div>
     </div>`;
 }
@@ -1202,9 +1327,14 @@ function saveInitialBalance(){
   if(persistSettings()) UI.toast('Başlangıç bakiyesi kaydedildi');
 }
 function setReportCurrency(cur){
+  if(!CURRENCIES.includes(cur)) return;
   settings.reportCurrency = cur;
   persistSettings();
   ['try','eur','usd'].forEach(c => $('report-cur-' + c).classList.toggle('active', cur === c.toUpperCase()));
+  document.querySelectorAll('.disp-cur button').forEach(b => b.classList.toggle('active', b.dataset.arg === cur));
+  renderSettingValues();
+  rerenderAll();
+  if(currentScreen !== 'ayarlar') UI.toast(`Tutarlar artık ${CUR_SYMBOL[cur]} olarak gösteriliyor`);
 }
 
 // ---------- tekrarlayan kayıt formu ----------

@@ -190,6 +190,12 @@
     if (raw.recurringRef != null) e.recurringRef = cleanId(raw.recurringRef, uid);
     const fxRate = parseNumber(raw.fxRate);
     if (isFinite(fxRate) && fxRate > 0) e.fxRate = fxRate;
+    // O günün kurları (1 birim = kaç ₺); gösterim para birimine çevirmek için.
+    if (raw.r && typeof raw.r === 'object') {
+      const r = {};
+      ['EUR', 'USD'].forEach(k => { const v = parseNumber(raw.r[k]); if (isFinite(v) && v > 0) r[k] = v; });
+      if (Object.keys(r).length) e.r = r;
+    }
     if (raw.installment && typeof raw.installment === 'object') {
       const i = Number(raw.installment.index), n = Number(raw.installment.count);
       if (Number.isInteger(i) && Number.isInteger(n) && i >= 1 && n >= i) {

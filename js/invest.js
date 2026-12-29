@@ -113,17 +113,17 @@ function renderAllHoldings(){
   invFx.filter(h => h.qty > 0).forEach(h => {
     const v = fxHoldingValue(h);
     const pct = h.cost > 0 && v > 0 ? (v - h.cost) / h.cost * 100 : null;
-    rows.push({ name: fxHoldingLabel(h), meta: `${formatDate(h.date)}${h.cost ? ' · maliyet ' + fmt(h.cost,'TRY') : ''}`,
+    rows.push({ name: fxHoldingLabel(h), meta: `${formatDate(h.date)}${h.cost ? ' · maliyet ' + rcFmt(h.cost) : ''}`,
       val: v > 0 ? fmt(toReportCurrency(v,'TRY'), rc) : 'fiyat yok', pct, tab: 'fx' });
   });
   invPositions.filter(p => positionOpenQty(p) > 0).forEach(p => {
     const cur = positionCurrency(p), q = positionOpenQty(p), cost = positionOpenCostBasis(p), v = positionMarketValue(p);
     rows.push({ name: `${p.symbol} · ${q.toLocaleString('tr-TR')} ${p.assetClass === 'fon' ? 'pay' : 'adet'}`,
       meta: p.currentPrice ? `${fmt(p.currentPrice, cur)}${p.lastPriceUpdate ? ' · ' + formatDateTime(p.lastPriceUpdate) : ''}` : '',
-      val: fmt(v, cur), pct: cost > 0 ? (v - cost) / cost * 100 : null, tab: 'fund' });
+      val: fmt(toReportCurrency(v, cur), rc), pct: cost > 0 ? (v - cost) / cost * 100 : null, tab: 'fund' });
   });
   const extra = invSave.extra || 0;
-  if(extra > 0) rows.push({ name: 'Nakit birikim', meta: invSave.target > 0 ? `hedef ${fmt(invSave.target,'TRY')}` : '', val: fmt(extra,'TRY'), pct: null, tab: 'save' });
+  if(extra > 0) rows.push({ name: 'Nakit birikim', meta: invSave.target > 0 ? `hedef ${rcFmt(invSave.target)}` : '', val: rcFmt(extra), pct: null, tab: 'save' });
   el.innerHTML = rows.length ? rows.map(r => `
     <div class="all-row" role="button" tabindex="0" data-action="setInvestTab" data-arg="${r.tab}">
       <div class="all-main"><div class="all-name">${esc(r.name)}</div>${r.meta ? `<div class="all-meta">${esc(r.meta)}</div>` : ''}</div>
@@ -455,6 +455,9 @@ async function deleteFxHolding(id){
   });
 }
 
+// ₺ olarak tutulan değerleri gösterim para biriminde yazar (bugünkü kurla).
+function rcFmt(tryAmount){ const rc = reportCurrency(); return fmt(toReportCurrency(tryAmount, 'TRY'), rc); }
+function rcSigned(tryAmount){ const rc = reportCurrency(); return signed(toReportCurrency(tryAmount, 'TRY'), rc); }
 function renderInvestments(){
   onFxFormInput();
   const listEl = $('fx-list');
@@ -469,19 +472,19 @@ function renderInvestments(){
       if(h.cost && val > 0){
         const gain = val - h.cost;
         const pct = gain / h.cost * 100;
-        gainHtml = `<div class="gain ${gain>=0?'positive':'negative'}">${signed(gain,'TRY')} (${gain>=0?'+':''}${pct.toFixed(1)}%)${h.costEstimated ? ' · tahmini maliyet' : ''}</div>`;
+        gainHtml = `<div class="gain ${gain>=0?'positive':'negative'}">${rcSigned(gain)} (${gain>=0?'+':''}${pct.toFixed(1)}%)${h.costEstimated ? ' · tahmini maliyet' : ''}</div>`;
       }
       const realized = (h.sales || []).reduce((s, x) => s + (x.realizedPL || 0), 0);
       return `
         <div class="holding-row">
           <div class="holding-main">
             <div class="holding-title">${h.kind==='altin' ? '🪙 ' : '💱 '}${esc(fxHoldingLabel(h))}</div>
-            <div class="holding-meta">${formatDate(h.date)}${h.cost ? ' · maliyet ' + fmt(h.cost,'TRY') : ''}${h.sales && h.sales.length ? ` · ${h.sales.length} satış` : ''}</div>
+            <div class="holding-meta">${formatDate(h.date)}${h.cost ? ' · maliyet ' + rcFmt(h.cost) : ''}${h.sales && h.sales.length ? ` · ${h.sales.length} satış` : ''}</div>
           </div>
           <div class="holding-val">
-            <div class="amt">${val > 0 ? fmt(val,'TRY') : 'fiyat yok'}</div>
+            <div class="amt">${val > 0 ? rcFmt(val) : 'fiyat yok'}</div>
             ${gainHtml}
-            ${realized ? `<div class="gain ${realized>=0?'positive':'negative'}">gerçekleşmiş: ${signed(realized,'TRY')}</div>` : ''}
+            ${realized ? `<div class="gain ${realized>=0?'positive':'negative'}">gerçekleşmiş: ${rcSigned(realized)}</div>` : ''}
           </div>
         </div>
         <div class="holding-actions">
@@ -494,7 +497,7 @@ function renderInvestments(){
       const qty = (h.sales || []).reduce((s, x) => s + x.qty, 0);
       return `<div class="holding-row">
         <div class="holding-main"><div class="holding-title">${esc(fxHoldingLabel(h, qty))}</div><div class="holding-meta">alım ${formatDate(h.date)}</div></div>
-        <div class="holding-val">${realized ? `<div class="gain ${realized>=0?'positive':'negative'}">${signed(realized,'TRY')}</div>` : ''}</div>
+        <div class="holding-val">${realized ? `<div class="gain ${realized>=0?'positive':'negative'}">${rcSigned(realized)}</div>` : ''}</div>
         <button class="tx-del" data-action="deleteFxHolding" data-arg="${esc(h.id)}" aria-label="Listeden kaldır">✕</button>
       </div>`; }).join('')}</details>` : '';
     listEl.innerHTML = (rows || '<div class="empty-note">Elinde açık döviz/altın yok.</div>') + closedHtml;
@@ -1141,7 +1144,7 @@ function saveSavingsGoal(){
 function totalWealth(extra){
   const fxTotal = invFx.reduce((s,h) => s + toReportCurrency(fxHoldingValue(h), 'TRY'), 0);
   const posTotal = invPositions.reduce((s,p) => s + toReportCurrency(positionMarketValue(p), positionCurrency(p)), 0);
-  return { fxTotal, posTotal, wealth: fxTotal + posTotal + extra };
+  return { fxTotal, posTotal, wealth: fxTotal + posTotal + toReportCurrency(extra || 0, 'TRY') };
 }
 function renderSavings(){
   const rc = reportCurrency();
@@ -1149,11 +1152,12 @@ function renderSavings(){
   const extra = C.parseNumber($('save-extra').value) || 0;
   const dateVal = $('save-date').value;
   const { wealth } = totalWealth(extra);
+  const targetRc = toReportCurrency(target, 'TRY');
   $('save-wealth').textContent = fmt(wealth, rc);
-  const pct = target > 0 ? Math.min(wealth / target, 1) : 0;
+  const pct = targetRc > 0 ? Math.min(wealth / targetRc, 1) : 0;
   $('save-progress').textContent = (pct*100).toFixed(1) + '%';
   $('save-bar').style.width = (pct*100) + '%';
-  const remaining = Math.max(target - wealth, 0);
+  const remaining = Math.max(targetRc - wealth, 0);
   $('save-remaining').textContent = fmt(remaining, rc);
   if(C.isValidISODate(dateVal)){
     const days = Math.max(C.daysBetween(todayISO(), dateVal), 0);
@@ -1192,7 +1196,7 @@ function renderInvestTotals(){
   if(invRates.gold24 == null && invFx.some(h => h.kind === 'altin' && h.qty > 0 && !(settings.goldPrices[h.goldType] > 0))){
     warn.innerHTML += '<div class="fetch-warning">Altın fiyatı yok; altın varlıklar toplamlara katılmadı.</div>';
   }
-  renderAllocationChart(fxTotal, posTotal, extraSavings);
+  renderAllocationChart(fxTotal, posTotal, toReportCurrency(extraSavings, 'TRY'));
   renderSavings();
   renderAllHoldings();
 }

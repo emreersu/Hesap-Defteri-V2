@@ -10,7 +10,7 @@
  * Kurlar, altın ve hisse fiyatları gibi dış adreslere giden istekler hiç
  * önbelleğe alınmaz; her seferinde ağdan gelir.
  */
-const VERSION = '2.3.1';
+const VERSION = '2.3.2';
 const PREFIX = 'hesap-defteri-v2-';
 const CACHE_NAME = PREFIX + 'shell-' + VERSION;
 const V = '?v=' + VERSION;

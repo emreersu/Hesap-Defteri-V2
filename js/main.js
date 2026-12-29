@@ -191,6 +191,8 @@ function init(){
   updateEkleFields();
   processRecurring();
   renderSummary();
+  // Gösterim para birimi ya da yabancı para kayıtları için bugünkü kurları al.
+  if(reportCurrency() !== 'TRY' || foreignCurrenciesInUse().length) requestTodayRates();
   renderCalendarReminders();
   renderLockStatus();
   updateOnline();

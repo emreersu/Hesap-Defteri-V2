@@ -40,6 +40,11 @@ Adres: https://emreersu.github.io/Hesap-Defteri-V2/
 Eklenen özellikler: hareketlerde arama ve filtre, Excel için CSV dışa aktarma, defterde USD,
 taksitli gider, PIN ile uygulama kilidi, koyu tema.
 
+## 2.3.2: € ve $ bakiyesi düzeltmesi
+
+- Bugünkü kurlar artık uygulama açılınca (ve € ya da $ seçilince) alınıyor; önceden yalnızca Yatırım ekranı açılınca alındığı için bakiye "—" ya da yanlış görünebiliyordu. Kur gelince Özet kendiliğinden yenilenir.
+- Eksi tutarlar −€45,00 biçiminde yazılır (€-45,00 değil); bakiye dökümünde "+ −" yerine "−".
+
 ## 2.3.1: Daha açık arka plan
 
 - Açık temada krem/bej zemin yerine neredeyse beyaz, nötr bir zemin; kartlar beyaz. Koyu tema aynı.

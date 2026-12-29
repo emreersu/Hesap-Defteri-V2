@@ -5,7 +5,7 @@
 'use strict';
 const C = window.Core;
 const S = window.Store;
-const APP_VERSION = '2.3.1';
+const APP_VERSION = '2.3.2';
 const CURRENCIES = C.CURRENCIES; // ['TRY','EUR','USD']
 const CUR_SYMBOL = { TRY: '₺', EUR: '€', USD: '$' };
 const CUR_NAME = { TRY: 'Türk Lirası', EUR: 'Euro', USD: 'Dolar' };
@@ -82,7 +82,8 @@ const $ = id => document.getElementById(id);
 function fmt(n, currency){
   const v = isFinite(n) ? C.round2(n) : 0;
   const sym = CUR_SYMBOL[currency] || '₺';
-  return sym + v.toLocaleString('tr-TR', {minimumFractionDigits:2, maximumFractionDigits:2});
+  // Eksi işareti simgenin önüne yazılır: −€45,00 (€-45,00 değil).
+  return (v < 0 ? '−' : '') + sym + Math.abs(v).toLocaleString('tr-TR', {minimumFractionDigits:2, maximumFractionDigits:2});
 }
 // Kutulara yazılan sayılar virgüllü (ör. 34,125); boş/0 ise boş.
 function numIn(v){ return (v === null || v === undefined || v === '' || v === 0) ? '' : String(v).replace('.', ','); }
@@ -818,6 +819,19 @@ function entriesInCurrency(currency){
   return currency === displayCurrency() ? displayList(entries, currency) : entries.filter(e => e.currency === currency);
 }
 
+// Bugünkü kurlar yoksa ya da eskiyse arka planda çekilir; gelince ekran yenilenir.
+let todayRatesAsked = 0;
+function requestTodayRates(force){
+  if(typeof ensureFreshRates !== 'function') return;
+  const now = Date.now();
+  if(!force && now - todayRatesAsked < 60000) return;
+  todayRatesAsked = now;
+  const before = invRates.lastFetched;
+  ensureFreshRates(force ? 0.01 : 30).then(() => {
+    if(invRates.lastFetched !== before && (currentScreen === 'ozet' || currentScreen === 'hareket')) rerenderAll();
+  }).catch(() => {});
+}
+
 // ---------- özet ----------
 function renderSummary(){
   missingRates = new Set();
@@ -846,17 +860,21 @@ function renderSummary(){
   const netEl = $('net-amount');
   const breakdownEl = $('hero-breakdown');
   $('hero-label').textContent = (hasForeign ? `Toplam bakiye (${DS} karşılığı)` : `Bakiye (${DS})`) + ' — ' + periodLabel();
-  netEl.textContent = totalOk ? fmt(total, D) : '—';
+  netEl.textContent = totalOk ? fmt(total, D) : 'Kur bekleniyor…';
+  if(missingRates.size) requestTodayRates();
   netEl.className = 'amount ' + (total >= 0 ? 'positive' : 'negative');
   const netLine = isMonthlyView() ? `Bu dönem: <b style="color:${net>=0?'var(--green)':'var(--rust)'};">${signed(net, D)}</b>` : '';
   if(hasForeign){
-    const parts = inUse.map(c => fmt(closingOf(c), c)).join(' + ');
+    const shown = inUse.filter(c => c !== D || closingOf(c) !== 0 || list.some(e => e.currency === c));
+    // ₺19.799,50 − €45,00 (araya "+ −" yazılmaz)
+    const parts = shown.map((c, i) => { const v = closingOf(c), f = fmt(Math.abs(v), c);
+      return i === 0 ? fmt(v, c) : (v < 0 ? ' − ' : ' + ') + f; }).join('');
     const rates = inUse.filter(c => c !== 'TRY').map(c => {
       const r = getRate(c), src = rateSource(c);
       return r ? `1 ${CUR_SYMBOL[c]} = ${r.toLocaleString('tr-TR', {maximumFractionDigits:4})} ₺${src === 'fallback' ? ' (yedek kur)' : ''}` : `${CUR_SYMBOL[c]} kuru yok`;
     }).join(' · ');
     breakdownEl.style.display = 'block';
-    breakdownEl.innerHTML = `${esc(parts)}${rates ? ' · ' + esc(rates) : ''}${totalOk ? '' : ' — kur için Yatırım ekranına bak'}${netLine ? '<br>' + netLine : ''}`;
+    breakdownEl.innerHTML = `${esc(parts)}${rates ? ' · ' + esc(rates) : ''}${totalOk ? '' : ' — kur internetten alınıyor; olmazsa Ayarlar → Yedek döviz kurları'}${netLine ? '<br>' + netLine : ''}`;
   } else if(isMonthlyView()){
     breakdownEl.style.display = 'block';
     breakdownEl.innerHTML = `Devreden: <b>${fmt(openingBalance(D), D)}</b> · ${netLine}`;
@@ -1334,6 +1352,7 @@ function setReportCurrency(cur){
   document.querySelectorAll('.disp-cur button').forEach(b => b.classList.toggle('active', b.dataset.arg === cur));
   renderSettingValues();
   rerenderAll();
+  if(cur !== 'TRY') requestTodayRates();
   if(currentScreen !== 'ayarlar') UI.toast(`Tutarlar artık ${CUR_SYMBOL[cur]} olarak gösteriliyor`);
 }
 

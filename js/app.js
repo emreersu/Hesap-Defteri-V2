@@ -5,7 +5,7 @@
 'use strict';
 const C = window.Core;
 const S = window.Store;
-const APP_VERSION = '2.1.0';
+const APP_VERSION = '2.2.0';
 const CURRENCIES = C.CURRENCIES; // ['TRY','EUR','USD']
 const CUR_SYMBOL = { TRY: '₺', EUR: '€', USD: '$' };
 const CUR_NAME = { TRY: 'Türk Lirası', EUR: 'Euro', USD: 'Dolar' };
@@ -214,7 +214,7 @@ function processRecurring(){
 }
 
 // ---------- gezinme ----------
-const SCREENS = ['ozet','ekle','ayarlar','yatirim'];
+const SCREENS = ['ozet','hareket','ekle','yatirim','ayarlar'];
 let currentScreen = 'ozet';
 function showScreen(name){
   currentScreen = name;
@@ -222,14 +222,16 @@ function showScreen(name){
     $('screen-' + s).classList.toggle('active', name === s);
     $('nav-' + s).classList.toggle('active', name === s);
   });
-  if(name==='ozet'){ renderSummary(); renderCalendarReminders(); }
-  if(name==='ekle'){ populateCategories(); updateEkleFields(); }
+  if(name==='ozet'){ renderSummary(); renderCalendarReminders(); renderAttention(); }
+  if(name==='hareket') renderTxList(scopedEntries());
+  if(name==='ekle'){ populateCategories(); updateEkleFields(); updateEkleSummary(); }
   if(name==='ayarlar') renderAyarlar();
   if(name==='yatirim') renderInvestmentsScreen();
   window.scrollTo(0, 0);
 }
 function rerenderAll(){
-  if(currentScreen === 'ozet'){ renderSummary(); renderCalendarReminders(); }
+  if(currentScreen === 'ozet'){ renderSummary(); renderCalendarReminders(); renderAttention(); }
+  else if(currentScreen === 'hareket') renderTxList(scopedEntries());
   else if(currentScreen === 'ayarlar') renderAyarlar();
   else if(currentScreen === 'yatirim') renderInvestmentsScreen(true);
   else populateCategories();
@@ -336,15 +338,18 @@ function applyNeedWantButtons(t){
   $('nw-ihtiyac').classList.toggle('active', t==='İhtiyaç');
   $('nw-istek').classList.toggle('active', t==='İstek');
   $('nw-tasarruf').classList.toggle('active', t==='Tasarruf');
+  updateEkleSummary();
 }
 function onCategoryChanged(){
-  if(needWantTouched) return;
-  applyNeedWantButtons(defaultNeedWant($('f-category').value));
+  renderCategoryChips();
+  if(!needWantTouched) applyNeedWantButtons(defaultNeedWant($('f-category').value));
+  updateEkleSummary();
 }
 function setMethod(m){
   currentMethod = m;
   $('method-kart').classList.toggle('active', m==='Kart');
   $('method-nakit').classList.toggle('active', m==='Nakit');
+  updateEkleSummary();
 }
 function setCurrencyEntry(c){
   currentCurrency = c;
@@ -362,6 +367,47 @@ function populateCategories(){
   const prev = sel.value;
   const list = currentType === 'Gider' ? allGiderKategorileri() : allGelirKategorileri();
   sel.innerHTML = optionsHtml(list, prev);
+  renderCategoryChips();
+}
+// En sık kullandığın kategoriler tek dokunuşluk düğme olarak gösterilir.
+function topCategories(type, n){
+  const list = type === 'Gider' ? allGiderKategorileri() : allGelirKategorileri();
+  const count = {};
+  entries.forEach(e => { if(e.type === type && list.includes(e.category)) count[e.category] = (count[e.category] || 0) + 1; });
+  const used = Object.keys(count).sort((a,b) => count[b] - count[a] || list.indexOf(a) - list.indexOf(b));
+  const rest = list.filter(c => !used.includes(c));
+  return [...used, ...rest].slice(0, n);
+}
+function renderCategoryChips(){
+  const el = $('cat-chips');
+  if(!el) return;
+  const cur = $('f-category').value;
+  const top = topCategories(currentType, 6);
+  if(cur && !top.includes(cur)) top[top.length - 1] = cur;
+  el.innerHTML = top.map(c => `<button type="button" class="cat-chip${c === cur ? ' active' : ''}" data-action="pickCategoryChip" data-arg="${esc(c)}" aria-pressed="${c === cur}">${esc(c)}</button>`).join('')
+    + `<button type="button" class="cat-chip more" data-action="showAllCategories" aria-expanded="${!$('cat-select-wrap').hidden}">Tümü ▾</button>`;
+}
+function pickCategoryChip(cat){
+  $('f-category').value = cat;
+  onCategoryChanged();
+}
+function showAllCategories(){
+  const w = $('cat-select-wrap');
+  w.hidden = !w.hidden;
+  renderCategoryChips();
+  if(!w.hidden) $('f-category').focus();
+}
+function updateEkleSummary(){
+  const el = $('ekle-more-summary');
+  if(!el) return;
+  const d = $('f-date').value;
+  const parts = [!d || d === todayISO() ? 'Bugün' : formatDate(d), currentMethod];
+  if(currentType === 'Gider'){
+    parts.push(currentNeedWant);
+    const n = parseInt($('f-installments').value, 10) || 1;
+    if(!editingId) parts.push(n > 1 ? `${n} taksit` : 'tek çekim');
+  }
+  el.innerHTML = `<b>${esc(parts[0])}</b> · ${parts.slice(1).map(esc).join(' · ')}`;
 }
 
 function saveEntry(){
@@ -370,8 +416,8 @@ function saveEntry(){
   let date = $('f-date').value;
   if(date && !C.isValidISODate(date)){ $('f-date').focus(); UI.toast('Tarih geçersiz'); return; }
   date = date || todayISO();
-  const desc = C.cleanText($('f-desc').value) || (currentType==='Gider' ? 'Gider' : 'Gelir');
   const category = $('f-category').value;
+  const desc = C.cleanText($('f-desc').value) || category || (currentType==='Gider' ? 'Gider' : 'Gelir');
   const wasEditing = !!editingId;
   const base = { desc, category, type: currentType, method: currentMethod, currency: currentCurrency };
   if(currentType === 'Gider') base.needWant = currentNeedWant;
@@ -407,6 +453,9 @@ function saveEntry(){
   $('f-amount').value = '';
   $('f-desc').value = '';
   $('f-installments').value = '1';
+  $('f-date').value = todayISO();
+  $('ekle-more').open = false;
+  $('cat-select-wrap').hidden = true;
   needWantTouched = false;
   UI.toast(wasEditing ? 'Güncellendi' : 'Kaydedildi');
   showScreen('ozet');
@@ -434,6 +483,8 @@ function editEntry(id){
   $('save-btn').textContent = 'Güncelle';
   $('save-btn').className = 'save-btn neutral';
   $('edit-banner').style.display = 'flex';
+  $('ekle-more').open = true;
+  renderCategoryChips();
   $('edit-banner').querySelector('span').textContent = e.autoInvestRef
     ? 'Yatırım ekranından gelen kayıt düzenleniyor'
     : (e.installment ? `Taksit ${e.installment.index}/${e.installment.count} düzenleniyor` : 'Kayıt düzenleniyor');
@@ -506,6 +557,7 @@ function removeCustomCategory(type, name){
   });
 }
 function renderCustomCatList(){
+  setTimeout(renderSettingValues, 0);
   const el = $('custom-cat-list');
   const rows = [
     ...customCategories.gider.map(name => ({name, type:'Gider'})),
@@ -695,6 +747,9 @@ function renderSummary(){
   } else breakdownEl.style.display = 'none';
   $('chip-income').textContent = fmt(incomeTRY, 'TRY');
   $('chip-expense').textContent = fmt(expenseTRY, 'TRY');
+  const netChip = $('chip-net');
+  netChip.textContent = fmt(netTRY, 'TRY');
+  netChip.style.color = netTRY >= 0 ? '' : 'var(--rust)';
 
   // Yabancı para birimleri
   let combinedTRY = closingTRY, combinedOk = true;
@@ -721,8 +776,20 @@ function renderSummary(){
       const r = getRate(c), src = rateSource(c);
       return r ? `1 ${CUR_SYMBOL[c]} = ${r.toLocaleString('tr-TR', {maximumFractionDigits:4})} ₺${src === 'fallback' ? ' (yedek kur)' : ''}` : `${CUR_SYMBOL[c]} kuru yok`;
     }).join(' · ');
-    combinedBox.innerHTML = `<div class="combined-line">Tüm bakiyeler ₺ karşılığı: <b>${combinedOk ? fmt(combinedTRY,'TRY') : '—'}</b><br><span>${esc(srcs)}${combinedOk ? '' : ' — kur için Yatırım ekranına bak'}</span></div>`;
+    combinedBox.innerHTML = '';
+    // Büyük rakam: tüm bakiyelerin ₺ karşılığı. Altında para birimi kırılımı.
+    if(combinedOk){
+      $('hero-label').textContent = 'Toplam bakiye (₺ karşılığı) — ' + periodLabel();
+      netEl.textContent = fmt(combinedTRY, 'TRY');
+      netEl.className = 'amount ' + (combinedTRY >= 0 ? 'positive' : 'negative');
+    }
+    const closings = foreign.map(c => fmt(C.round2(openingBalance(c) + sumType(list.filter(e => e.currency === c),'Gelir',c) - sumType(list.filter(e => e.currency === c),'Gider',c)), c));
+    breakdownEl.style.display = 'block';
+    breakdownEl.innerHTML = `${esc([fmt(closingTRY,'TRY'), ...closings].join(' + '))} · ${esc(srcs)}${combinedOk ? '' : ' — kur için Yatırım ekranına bak'}`
+      + (isMonthlyView() ? `<br>₺ devreden: <b>${fmt(openingTRY,'TRY')}</b> · Bu dönem: <b style="color:${netTRY>=0?'var(--green)':'var(--rust)'};">${signed(netTRY,'TRY')}</b>` : '');
   } else combinedBox.innerHTML = '';
+  $('chip-foreign').hidden = !hasForeign;
+  $('chip-foreign').textContent = foreign.map(c => CUR_SYMBOL[c]).join(' ve ') + ' grafikleri';
 
   // Ödeme yöntemi
   const giderTRY = tryList.filter(e=>e.type==='Gider');
@@ -771,8 +838,67 @@ function renderSummary(){
       ${trendHtml(c)}
     </div>`).join('');
 
-  renderTxList(list);
+  $('chip-income-alloc').hidden = $('income-alloc-section').style.display === 'none';
+  renderRecentList(list);
+  if(currentScreen === 'hareket') renderTxList(list);
   renderBackupReminder();
+  renderAttention();
+}
+
+function txRowHtml(e, showDate){
+  const tag = e.installment ? ` <span class="tx-badge">(taksit ${e.installment.index}/${e.installment.count})</span>`
+    : (e.autoGenerated ? ' <span class="tx-badge">(otomatik)</span>' : '');
+  const sign = e.type==='Gelir' ? '+' : '−';
+  const tryEq = e.currency !== 'TRY' && getRate(e.currency) ? `<small class="tx-eq">≈ ${fmt(toTRY(e.amount, e.currency),'TRY')}</small>` : '';
+  return `
+      <div class="tx-row">
+        <div class="tx-dot ${e.type==='Gelir'?'income':'expense'}" aria-hidden="true"></div>
+        <div class="tx-main" role="button" tabindex="0" data-action="editEntry" data-arg="${esc(e.id)}" aria-label="${esc(e.desc)}, ${esc(e.type)} ${esc(fmt(e.amount, e.currency))}, ${formatDate(e.date)} — düzenle">
+          <div class="tx-desc">${esc(e.desc)}${tag}</div>
+          <div class="tx-meta">${showDate ? formatDate(e.date) + ' · ' : ''}${esc(e.category)} · ${esc(e.method)}</div>
+        </div>
+        <div class="tx-amt ${e.type==='Gelir'?'income':'expense'}">${sign}${fmt(e.amount, e.currency)}${tryEq}</div>
+        <button class="tx-del" data-action="deleteEntry" data-arg="${esc(e.id)}" aria-label="${esc(e.desc)} kaydını sil">✕</button>
+      </div>`;
+}
+function renderRecentList(list){
+  const el = $('recent-list');
+  if(!el) return;
+  const sorted = [...list].sort((a,b) => b.date.localeCompare(a.date));
+  el.innerHTML = sorted.length ? sorted.slice(0, 5).map(e => txRowHtml(e, true)).join('') : '<div class="empty-note">Bu dönemde kayıt yok.</div>';
+}
+
+// ---------- "bakmanı bekleyenler" satırı ----------
+let attentionOpen = false;
+function renderAttention(){
+  const wrap = $('attn');
+  if(!wrap) return;
+  const items = [];
+  const bud = $('budget-alert-box').querySelector('b');
+  if(bud) { const n = bud.textContent.split(',').length; items.push(`${n} bütçe aşıldı`); }
+  if($('backup-reminder-box').innerHTML.trim()) items.push(daysSinceBackup() === null ? 'yedek alınmadı' : 'yedek eski');
+  const cal = $('calendar-reminder-box').querySelectorAll('.cal-reminder').length;
+  if(cal) items.push(cal === 1 ? 'yaklaşan özel gün' : `${cal} yaklaşan özel gün`);
+  const count = items.length;
+  wrap.hidden = count === 0;
+  if(!count){ attentionOpen = false; return; }
+  $('attn-text').innerHTML = `<b>${count === 1 ? '1 şey' : count + ' şey'} bakmanı bekliyor:</b> ${esc(items.join(', '))}`;
+  $('attn-details').hidden = !attentionOpen;
+  $('attn-line').setAttribute('aria-expanded', String(attentionOpen));
+  wrap.classList.toggle('open', attentionOpen);
+}
+function toggleAttention(){ attentionOpen = !attentionOpen; renderAttention(); }
+function scrollToChart(id){
+  const el = $(id);
+  if(!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  el.classList.add('flash');
+  setTimeout(() => el.classList.remove('flash'), 1200);
+}
+function setTxTypeFilter(t){
+  $('tx-type-filter').value = t;
+  [['txf-all',''],['txf-gider','Gider'],['txf-gelir','Gelir']].forEach(([id,v]) => $(id).classList.toggle('active', v === t));
+  onTxFilter();
 }
 
 // ---------- son hareketler, arama ve filtre ----------
@@ -791,7 +917,7 @@ function renderTxList(scoped){
   const catSel = $('tx-cat-filter');
   const cats = Array.from(new Set(entries.map(e => e.category))).sort((a,b) => a.localeCompare(b, 'tr'));
   const prev = catSel.value;
-  catSel.innerHTML = '<option value="">Tüm kategoriler</option>' + optionsHtml(cats, prev);
+  catSel.innerHTML = '<option value="">Kategori: tümü</option>' + optionsHtml(cats, prev);
   if(prev && !cats.includes(prev)) catSel.value = '';
 
   const filtering = !!(f.q || f.type || f.cat);
@@ -807,7 +933,10 @@ function renderTxList(scoped){
     });
   }
   const sorted = [...base].sort((a,b) => b.date.localeCompare(a.date) || 0);
-  const recent = showAllTx ? sorted : sorted.slice(0, 8);
+  const LIMIT = 40;
+  const recent = showAllTx ? sorted : sorted.slice(0, LIMIT);
+  const noteEl = $('tx-period-note');
+  if(noteEl) noteEl.textContent = (f.all && filtering) ? 'Tüm zamanlar' : `${periodLabel()} · dönemi Özet'in üstünden değiştirebilirsin`;
   const summaryEl = $('tx-filter-summary');
   if(filtering){
     const parts = CURRENCIES.map(c => {
@@ -821,24 +950,21 @@ function renderTxList(scoped){
   if(recent.length === 0){
     txListEl.innerHTML = `<div class="empty-note">${filtering ? 'Aramana uyan kayıt yok.' : 'Bu dönemde kayıt yok.'}</div>`;
   } else {
-    txListEl.innerHTML = recent.map(e => {
-      const tag = e.installment ? ` <span class="tx-badge">(taksit ${e.installment.index}/${e.installment.count})</span>`
-        : (e.autoGenerated ? ' <span class="tx-badge">(otomatik)</span>' : '');
-      const sign = e.type==='Gelir' ? '+' : '−';
-      return `
-      <div class="tx-row">
-        <div class="tx-dot ${e.type==='Gelir'?'income':'expense'}" aria-hidden="true"></div>
-        <div class="tx-main" role="button" tabindex="0" data-action="editEntry" data-arg="${esc(e.id)}" aria-label="${esc(e.desc)}, ${esc(e.type)} ${esc(fmt(e.amount, e.currency))}, ${formatDate(e.date)} — düzenle">
-          <div class="tx-desc">${esc(e.desc)}${tag}</div>
-          <div class="tx-meta">${formatDate(e.date)} · ${esc(e.category)} · ${esc(e.method)}</div>
-        </div>
-        <div class="tx-amt ${e.type==='Gelir'?'income':'expense'}">${sign}${fmt(e.amount, e.currency)}</div>
-        <button class="tx-del" data-action="deleteEntry" data-arg="${esc(e.id)}" aria-label="${esc(e.desc)} kaydını sil">✕</button>
-      </div>`;
+    // Güne göre grupla; her günün yanında o günün toplamı.
+    const days = [];
+    recent.forEach(e => { const last = days[days.length - 1]; if(last && last.date === e.date) last.items.push(e); else days.push({ date: e.date, items: [e] }); });
+    txListEl.innerHTML = days.map(d => {
+      const tot = CURRENCIES.map(c => {
+        const net = C.round2(sumType(d.items,'Gelir',c) - sumType(d.items,'Gider',c));
+        return d.items.some(e => e.currency === c) ? (net >= 0 ? '+' : '−') + fmt(Math.abs(net), c) : '';
+      }).filter(Boolean).join(' · ');
+      const dt = C.parseISO(d.date);
+      const label = dt ? dt.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' }) : d.date;
+      return `<div class="tx-day"><span>${esc(label)}</span><span>${esc(tot)}</span></div>${d.items.map(e => txRowHtml(e, false)).join('')}`;
     }).join('');
   }
   const toggleEl = $('tx-toggle');
-  if(sorted.length > 8){
+  if(sorted.length > LIMIT){
     toggleEl.style.display = 'block';
     toggleEl.textContent = showAllTx ? 'Daha Az Göster' : `Tümünü Gör (${sorted.length})`;
   } else toggleEl.style.display = 'none';
@@ -945,6 +1071,10 @@ function daysSinceBackup(){
   return C.daysBetween(C.localISO(d), todayISO());
 }
 function renderBackupReminder(){
+  renderBackupReminderBox();
+  renderAttention();
+}
+function renderBackupReminderBox(){
   const box = $('backup-reminder-box');
   if(!box) return;
   if(entries.length < 5){ box.innerHTML = ''; return; }
@@ -985,11 +1115,34 @@ async function renderAyarlar(){
   renderSnapshotList();
   const v1 = S.load(S.KEYS.v1Imported, null);
   $('v1-import-note').textContent = v1 ? `Son kopyalama: ${formatDateTime(v1)}` : '';
+  renderSettingValues();
   const st = await S.persistStatus();
   const pn = $('persist-note');
   pn.textContent = st === 'granted' ? '✓ Tarayıcı bu uygulamanın verisini kalıcı olarak saklıyor (yer açmak için kendiliğinden silmez).'
     : st === 'not-granted' ? 'Tarayıcı kalıcı saklamayı henüz onaylamadı. Uygulamayı ana ekrana eklemek ve düzenli yedek almak riski azaltır.'
     : '';
+}
+// Ayarlar listesinde her satırın yanında o ayarın durumu yazar.
+function renderSettingValues(){
+  const v1 = S.load(S.KEYS.v1Imported, null);
+  const set = (id, txt, cls) => { const el = $(id); if(!el) return; el.textContent = txt; el.className = 'set-val' + (cls ? ' ' + cls : ''); };
+  const days = daysSinceBackup();
+  set('sv-backup', days === null ? 'hiç alınmadı' : days === 0 ? 'bugün alındı' : `${days} gün önce`, days === null || days >= (settings.backupReminderDays || 14) ? 'warn' : '');
+  set('sv-snap', '', '');
+  set('sv-v1', v1 ? 'yapıldı' : '', v1 ? 'ok' : '');
+  const nb = Object.keys(budgets).filter(k => budgets[k] > 0).length;
+  set('sv-budgets', nb ? `${nb} kategori` : 'yok');
+  set('sv-rec', recurring.length ? recurring.slice(0, 2).map(r => r.desc).join(', ') + (recurring.length > 2 ? ` +${recurring.length - 2}` : '') : 'yok');
+  const nc = customCategories.gider.length + customCategories.gelir.length;
+  set('sv-cats', nc ? `${nc} özel` : 'yok');
+  const ib = ['TRY','EUR','USD'].filter(c => settings['initialBalance' + c]).map(c => fmt(settings['initialBalance' + c], c).replace(/,00$/, ''));
+  set('sv-initbal', ib.join(' · ') || 'girilmedi');
+  const rc = reportCurrency();
+  set('sv-report', `${CUR_SYMBOL[rc]} ${rc === 'TRY' ? 'TL' : rc}`);
+  set('sv-rates', 'kur alınamazsa');
+  set('sv-theme', ({ auto: 'telefona göre', light: 'açık', dark: 'koyu' })[settings.theme || 'auto']);
+  set('sv-lock', S.load(S.KEYS.lock, null) ? 'açık' : 'kapalı');
+  set('sv-stock', settings.autoStockPrices !== false ? 'otomatik' : 'elle');
 }
 function renderRatesStatus(){
   const el = $('rates-status');
@@ -1017,6 +1170,7 @@ function saveAutoStockPrices(){
 }
 
 function renderBudgetList(){
+  setTimeout(renderSettingValues, 0);
   const el = $('budget-list');
   const setCats = Object.keys(budgets).filter(cat => budgets[cat] > 0);
   if(setCats.length === 0){ el.innerHTML = '<div class="empty-note">Henüz limit belirlenmedi.</div>'; return; }
@@ -1084,6 +1238,7 @@ function renderRecurringForm(){
 }
 function recDayLabel(t){ return t.day === 0 ? 'ayın son günü' : `her ayın ${t.day}. günü`; }
 function renderRecurringList(){
+  setTimeout(renderSettingValues, 0);
   const el = $('recurring-list');
   if(recurring.length === 0){ el.innerHTML = '<div class="empty-note">Henüz tekrarlayan kayıt eklenmedi.</div>'; return; }
   el.innerHTML = recurring.map(t => {
@@ -1153,6 +1308,7 @@ function deleteRecurring(id){
 
 // ---------- yedekleme ----------
 function renderLastBackupNote(){
+  setTimeout(renderSettingValues, 0);
   const el = $('last-backup-note');
   if(!el) return;
   const iso = S.load(S.KEYS.lastBackup, null);

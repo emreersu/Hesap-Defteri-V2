@@ -9,6 +9,7 @@ UI.register({
   // gezinme ve özet
   showScreen, setScope, onMonthPick, onYearPick, toggleShowAllTx, toggleCategoryDetail, onTxFilter,
   editEntry, deleteEntry, snoozeBackupReminder, dismissStorageError,
+  toggleAttention, scrollToChart, setTxTypeFilter, pickCategoryChip, showAllCategories, updateEkleSummary,
   // ekle
   setType, setNeedWant, setMethod, setCurrencyEntry, onCategoryChanged, saveEntry, cancelEdit,
   // ayarlar
@@ -18,6 +19,7 @@ UI.register({
   setRecType, setRecCurrency, setRecMethod, saveRecurring, editRecurring, deleteRecurring, cancelRecurringEdit,
   saveTheme, setupLock, removeLock, lockNow, saveAutoStockPrices,
   // yatırım
+  openAddSheet, closeAddSheet, setSheetType,
   setInvestTab, fetchLiveRates: () => fetchLiveRates(false), onRateInput, saveGoldPrices,
   setFxType, setFxCurrency, addFxHolding, sellFxHolding, deleteFxHolding, onFxFormInput, onPosFormInput,
   setPosClass, setPosCurrency, setPosLedger, addPosition, updatePositionPrice, tryFetchPositionPrice,
@@ -39,6 +41,7 @@ function applyTheme(){
   if(meta) meta.setAttribute('content', dark ? '#0A1412' : '#16302B');
 }
 function saveTheme(){
+  setTimeout(renderSettingValues, 0);
   settings.theme = $('theme-select').value;
   persistSettings();
   applyTheme();
@@ -60,6 +63,7 @@ async function hashPin(pin, salt){
   return bytesToHex(await crypto.subtle.digest('SHA-256', data));
 }
 function renderLockStatus(){
+  setTimeout(renderSettingValues, 0);
   const cfg = lockConfig();
   $('lock-status').textContent = cfg ? '✓ PIN kilidi açık.' : 'PIN kilidi kapalı.';
   $('lock-set-btn').textContent = cfg ? 'PIN\'i Değiştir' : 'PIN Belirle';

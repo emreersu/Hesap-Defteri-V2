@@ -19,7 +19,7 @@ let currentFxCurrency = 'USD';
 
 // ---------- gezinme ----------
 function setInvestTab(tab){
-  ['fx','fund','save','cal'].forEach(t => {
+  ['all','fx','fund','save','cal'].forEach(t => {
     $('inv-tab-' + t).classList.toggle('active', tab === t);
     $('inv-panel-' + t).style.display = tab === t ? 'block' : 'none';
   });
@@ -53,6 +53,9 @@ function setFxType(kind){
   currentFxType = kind;
   $('fx-type-doviz').classList.toggle('active', kind==='doviz');
   $('fx-type-altin').classList.toggle('active', kind==='altin');
+  $('sheet-type-hisse').classList.remove('active');
+  $('sheet-fx').hidden = false;
+  $('sheet-pos').hidden = true;
   $('fx-currency-field').style.display = kind==='doviz' ? 'block' : 'none';
   $('fx-goldtype-field').style.display = kind==='altin' ? 'block' : 'none';
   $('fx-qty-label').textContent = kind==='altin' ? 'Miktar (adet)' : 'Miktar';
@@ -63,6 +66,74 @@ function setFxCurrency(cur){
   $('fx-cur-usd').classList.toggle('active', cur==='USD');
   $('fx-cur-eur').classList.toggle('active', cur==='EUR');
   onFxFormInput();
+}
+
+// ---------- Varlık ekleme penceresi ----------
+let sheetPrevFocus = null;
+function openAddSheet(type){
+  sheetPrevFocus = document.activeElement;
+  $('add-sheet-bg').hidden = false;
+  $('add-sheet').hidden = false;
+  document.body.classList.add('sheet-open');
+  setSheetType(type || 'doviz');
+  ['fx-date','pos-date'].forEach(id => { if(!$(id).value) $(id).value = todayISO(); });
+  setTimeout(() => { const f = $(type === 'hisse' ? 'pos-symbol' : 'fx-qty'); if(f) f.focus(); }, 60);
+}
+function closeAddSheet(){
+  if($('add-sheet').hidden) return;
+  $('add-sheet-bg').hidden = true;
+  $('add-sheet').hidden = true;
+  document.body.classList.remove('sheet-open');
+  if(sheetPrevFocus && sheetPrevFocus.focus) sheetPrevFocus.focus();
+}
+function setSheetType(t){
+  if(t === 'hisse'){
+    $('fx-type-doviz').classList.remove('active');
+    $('fx-type-altin').classList.remove('active');
+    $('sheet-type-hisse').classList.add('active');
+    $('sheet-fx').hidden = true;
+    $('sheet-pos').hidden = false;
+    $('add-sheet-title').textContent = 'Hisse ya da fon alımı';
+    onPosFormInput();
+  } else {
+    setFxType(t);
+    $('add-sheet-title').textContent = 'Varlık ekle';
+  }
+}
+document.addEventListener('keydown', ev => {
+  if(ev.key === 'Escape' && $('add-sheet') && !$('add-sheet').hidden && !document.querySelector('#modal.show')) closeAddSheet();
+});
+
+// Genel sekmesi: tüm varlıklar tek listede.
+function renderAllHoldings(){
+  const el = $('all-holdings');
+  if(!el) return;
+  const rc = reportCurrency();
+  const rows = [];
+  invFx.filter(h => h.qty > 0).forEach(h => {
+    const v = fxHoldingValue(h);
+    const pct = h.cost > 0 && v > 0 ? (v - h.cost) / h.cost * 100 : null;
+    rows.push({ name: fxHoldingLabel(h), meta: `${formatDate(h.date)}${h.cost ? ' · maliyet ' + fmt(h.cost,'TRY') : ''}`,
+      val: v > 0 ? fmt(toReportCurrency(v,'TRY'), rc) : 'fiyat yok', pct, tab: 'fx' });
+  });
+  invPositions.filter(p => positionOpenQty(p) > 0).forEach(p => {
+    const cur = positionCurrency(p), q = positionOpenQty(p), cost = positionOpenCostBasis(p), v = positionMarketValue(p);
+    rows.push({ name: `${p.symbol} · ${q.toLocaleString('tr-TR')} ${p.assetClass === 'fon' ? 'pay' : 'adet'}`,
+      meta: p.currentPrice ? `${fmt(p.currentPrice, cur)}${p.lastPriceUpdate ? ' · ' + formatDateTime(p.lastPriceUpdate) : ''}` : '',
+      val: fmt(v, cur), pct: cost > 0 ? (v - cost) / cost * 100 : null, tab: 'fund' });
+  });
+  const extra = invSave.extra || 0;
+  if(extra > 0) rows.push({ name: 'Nakit birikim', meta: invSave.target > 0 ? `hedef ${fmt(invSave.target,'TRY')}` : '', val: fmt(extra,'TRY'), pct: null, tab: 'save' });
+  el.innerHTML = rows.length ? rows.map(r => `
+    <div class="all-row" role="button" tabindex="0" data-action="setInvestTab" data-arg="${r.tab}">
+      <div class="all-main"><div class="all-name">${esc(r.name)}</div>${r.meta ? `<div class="all-meta">${esc(r.meta)}</div>` : ''}</div>
+      <div class="all-val">${esc(r.val)}${r.pct != null ? `<small class="${r.pct >= 0 ? 'positive' : 'negative'}">${r.pct >= 0 ? '+' : '−'}%${Math.abs(r.pct).toLocaleString('tr-TR',{maximumFractionDigits:1})}</small>` : ''}</div>
+    </div>`).join('') : '<div class="empty-note">Henüz varlık eklemedin. Aşağıdaki düğmeyle ilk varlığını ekleyebilirsin.</div>';
+  const up = $('all-upcoming');
+  const next = calendarEvents.map(ev => ({ ev, days: daysUntil(ev.date) })).filter(x => x.days >= 0).sort((a,b) => a.days - b.days)[0];
+  up.innerHTML = next ? `<div class="section-title row-title" style="margin-top:18px;">Yaklaşanlar <button class="link-btn" data-action="setInvestTab" data-arg="cal">Takvim ›</button></div>
+    <div class="all-row" role="button" tabindex="0" data-action="setInvestTab" data-arg="cal"><div class="all-main"><div class="all-name">${esc(next.ev.name)}</div>
+    <div class="all-meta">${next.days === 0 ? 'bugün' : next.days + ' gün kaldı'}${next.ev.target ? ' · ' + (Math.max(next.ev.target - (next.ev.saved||0), 0) > 0 ? fmt(Math.max(C.round2(next.ev.target - (next.ev.saved||0)),0),'TRY') + ' eksik' : 'hedefe ulaştın') : ''}</div></div><div class="all-val">›</div></div>` : '';
 }
 
 // ---------- ziynet altın fiyatları ----------
@@ -98,6 +169,9 @@ function renderRateInputsFromCache(){
   updateFxUpdatedNote();
 }
 function updateFxUpdatedNote(){
+  const sumTxt = invRates.lastFetched ? `otomatik · ${formatDateTime(invRates.lastFetched)}` : 'henüz alınmadı';
+  if($('rates-sum')) $('rates-sum').textContent = sumTxt;
+  if($('all-rates-note')) $('all-rates-note').textContent = invRates.lastFetched ? `Kurlar ${formatDateTime(invRates.lastFetched)}` : '';
   const el = $('fx-updated');
   if(invRates.lastFetched){
     const hours = (Date.now() - new Date(invRates.lastFetched)) / 3600000;
@@ -312,7 +386,9 @@ async function addFxHolding(){
   $('fx-manual').open = false;
   onFxFormInput();
   UI.toast(`Eklendi: ${fxHoldingLabel(holding)} = ${fmt(cost, 'TRY')}${how ? ' (' + how + ')' : ''}, gider olarak yazıldı`);
+  closeAddSheet();
   renderInvestments();
+  renderInvestTotals();
 }
 
 async function sellFxHolding(id){
@@ -502,6 +578,7 @@ async function addPosition(){
   $('pos-manual').open = false;
   updatePosPreview();
   UI.toast(`Eklendi: ${qty.toLocaleString('tr-TR')} adet ${symbol}, birim ${fmt(price, currency)}${auto ? ' (otomatik fiyat)' : ''}; gider olarak yazıldı`);
+  closeAddSheet();
   renderPositionsList();
   renderInvestTotals();
 }
@@ -973,13 +1050,14 @@ function renderCalendarReminders(){
   const box = $('calendar-reminder-box');
   if(!box) return;
   const due = calendarEvents.map(ev => ({ ev, days: daysUntil(ev.date) })).filter(x => reminderTier(x.days)).sort((a,b) => a.days - b.days);
-  if(due.length === 0){ box.innerHTML = ''; return; }
+  if(due.length === 0){ box.innerHTML = ''; if(typeof renderAttention === 'function') renderAttention(); return; }
   box.innerHTML = due.map(({ev, days}) => {
     const tier = reminderTier(days);
     const remaining = Math.max(C.round2(ev.target - (ev.saved||0)), 0);
     return `<div class="cal-reminder">🗓️ <b>${esc(ev.name)}</b> — ${tier.label} (${days === 0 ? 'bugün' : days + ' gün kaldı'}).
       Hedef ${fmt(ev.target,'TRY')}, biriken ${fmt(ev.saved||0,'TRY')}${remaining > 0 ? `, <b>${fmt(remaining,'TRY')} eksik</b>` : ' — <b>hedefe ulaştın!</b>'}.</div>`;
   }).join('');
+  if(typeof renderAttention === 'function') renderAttention();
 }
 
 // ---------- Varlık dağılımı ----------
@@ -1116,6 +1194,7 @@ function renderInvestTotals(){
   }
   renderAllocationChart(fxTotal, posTotal, extraSavings);
   renderSavings();
+  renderAllHoldings();
 }
 
 function renderPortfolioReturn(){

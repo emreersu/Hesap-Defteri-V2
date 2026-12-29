@@ -40,6 +40,17 @@ Adres: https://emreersu.github.io/Hesap-Defteri-V2/
 Eklenen özellikler: hareketlerde arama ve filtre, Excel için CSV dışa aktarma, defterde USD,
 taksitli gider, PIN ile uygulama kilidi, koyu tema.
 
+## 2.2.0: Sade düzen
+
+Eski uygulamanın görünümü korunarak kullanım kolaylaştırıldı. Grafiklerin hepsi yerinde.
+
+- Alt menü: Özet, Hareketler, ortada + (yeni kayıt), Yatırım, Ayarlar.
+- Özet: tüm bakiyelerin ₺ karşılığı tek büyük rakamda; Gelir, Gider, Kalan yan yana. Uyarılar tek satırda toplanır, dokununca açılır. "Grafikler" düğmeleriyle istenen grafiğe tek dokunuşla gidilir.
+- Hareketler ayrı ekranda: arama, tür düğmeleri, kategori filtresi; kayıtlar güne göre gruplu, günün toplamıyla.
+- Kayıt ekleme: tutarın yanında para birimi, en sık kullanılan kategoriler düğme olarak, açıklama isteğe bağlı; tarih, ödeme yöntemi, harcama türü ve taksit tek satırda özetlenir ("Değiştir").
+- Yatırım: "Genel" sekmesinde tüm varlıklar tek listede; kurlar katlanır bir kutuda; varlık ve hisse alımı alttan açılan pencerede.
+- Ayarlar: üç grupta kısa liste, her satırda ayarın durumu.
+
 ## 2.1.0: Alımlarda otomatik fiyat
 
 - Döviz, altın ve hisse alırken yalnızca ne aldığını ve ne kadar aldığını yazman yeterli. Kur, altın fiyatı ya da hisse fiyatı o anda internetten alınır ve tutar formun altında önceden gösterilir.

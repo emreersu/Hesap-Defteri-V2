@@ -17,7 +17,7 @@
 <meta name="apple-mobile-web-app-title" content="Hesap Defteri v2">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=2.1.0">
+<link rel="stylesheet" href="css/app.css?v=2.2.0">
 </head>
 <body>
 <div class="app">
@@ -53,9 +53,14 @@
       <input type="number" id="scope-year-input" data-change="onYearPick" placeholder="örn. 2024" min="2000" max="2100">
 
 
-      <div id="backup-reminder-box"></div>
-      <div id="calendar-reminder-box"></div>
-      <div id="budget-alert-box"></div>
+      <div class="attn" id="attn" hidden>
+        <button class="attn-line" id="attn-line" data-action="toggleAttention" aria-expanded="false" aria-controls="attn-details"><span id="attn-text"></span><span class="attn-chev" aria-hidden="true">›</span></button>
+        <div id="attn-details" hidden>
+          <div id="backup-reminder-box"></div>
+          <div id="calendar-reminder-box"></div>
+          <div id="budget-alert-box"></div>
+        </div>
+      </div>
 
       <div class="hero">
         <div class="label" id="hero-label">Bakiye</div>
@@ -63,7 +68,7 @@
         <div class="hero-breakdown" id="hero-breakdown" style="display:none;"></div>
       </div>
 
-      <div class="chip-row">
+      <div class="chip-row three">
         <div class="chip income">
           <div class="chip-label">Gelir</div>
           <div class="chip-value" id="chip-income">₺0,00</div>
@@ -72,12 +77,44 @@
           <div class="chip-label">Gider</div>
           <div class="chip-value" id="chip-expense">₺0,00</div>
         </div>
+        <div class="chip net">
+          <div class="chip-label">Kalan</div>
+          <div class="chip-value" id="chip-net">₺0,00</div>
+        </div>
       </div>
 
-      <div id="combined-box"></div>
-      <div id="fx-summary-blocks"></div>
+      <div class="chart-nav">
+        <div class="chart-nav-title">Grafikler</div>
+        <div class="chart-chips" id="chart-chips">
+          <button class="cchip" data-action="scrollToChart" data-arg="cat-section-try">Kategoriler</button>
+          <button class="cchip" data-action="scrollToChart" data-arg="needwant-section">İhtiyaç / İstek</button>
+          <button class="cchip" data-action="scrollToChart" data-arg="trend-section-try">Aylık trend</button>
+          <button class="cchip" data-action="scrollToChart" data-arg="method-section">Ödeme yöntemi</button>
+          <button class="cchip" id="chip-income-alloc" data-action="scrollToChart" data-arg="income-alloc-section" hidden>Gelirin dağılımı</button>
+          <button class="cchip" data-action="scrollToChart" data-arg="income-cat-section-try">Gelir kategorileri</button>
+          <button class="cchip" id="chip-foreign" data-action="scrollToChart" data-arg="foreign-charts" hidden>€ ve $ grafikleri</button>
+        </div>
+      </div>
 
-      <div class="section">
+      <div class="section" id="cat-section-try">
+        <div class="section-title">Kategoriye Göre Gider (₺)</div>
+        <div id="donut-try"></div>
+        <div id="cat-list-try"></div>
+      </div>
+
+      <div class="section" id="needwant-section">
+        <div class="section-title">İhtiyaç / İstek / Tasarruf (₺)</div>
+        <div class="section-sub">Paranın ne kadarı zorunlu, ne kadarı keyfi, ne kadarı geleceğe gidiyor?</div>
+        <div id="needwant-chart"></div>
+      </div>
+
+      <div class="section" id="trend-section-try">
+        <div class="section-title">Aylık Trend — Bu Ay vs Geçen Ay (₺)</div>
+        <div class="trend-legend"><span><i class="dot" style="background:var(--green);"></i>Gelir</span><span><i class="dot" style="background:var(--rust);"></i>Gider</span></div>
+        <div id="trend-try"></div>
+      </div>
+
+      <div class="section" id="method-section">
         <div class="section-title">Ödeme Yöntemi (gider)</div>
         <div class="method-block">
           <div class="section-sub" id="method-label-try" style="display:none;">₺ (Türk Lirası)</div>
@@ -98,47 +135,40 @@
         <div id="income-alloc-chart"></div>
       </div>
 
-      <div class="section" id="needwant-section">
-        <div class="section-title">İhtiyaç / İstek / Tasarruf (₺)</div>
-        <div class="section-sub">Paranın ne kadarı zorunlu, ne kadarı keyfi, ne kadarı geleceğe gidiyor?</div>
-        <div id="needwant-chart"></div>
-      </div>
-
-      <div class="section" id="cat-section-try">
-        <div class="section-title">Kategoriye Göre Gider (₺)</div>
-        <div id="donut-try"></div>
-        <div id="cat-list-try"></div>
-      </div>
-
       <div class="section" id="income-cat-section-try">
         <div class="section-title">Kategoriye Göre Gelir (₺)</div>
         <div id="donut-gelir-try"></div>
         <div id="cat-list-gelir-try"></div>
       </div>
 
-      <div id="cat-sections-foreign"></div>
-
-      <div class="section" id="trend-section-try">
-        <div class="section-title">Aylık Trend — Bu Ay vs Geçen Ay (₺)</div>
-        <div class="trend-legend"><span><i class="dot" style="background:var(--green);"></i>Gelir</span><span><i class="dot" style="background:var(--rust);"></i>Gider</span></div>
-        <div id="trend-try"></div>
+      <div id="foreign-charts">
+        <div id="combined-box"></div>
+        <div id="fx-summary-blocks"></div>
+        <div id="cat-sections-foreign"></div>
+        <div id="trend-sections-foreign"></div>
       </div>
 
-      <div id="trend-sections-foreign"></div>
-
       <div class="section">
-        <div class="section-title">Son Hareketler</div>
+        <div class="section-title row-title">Son Hareketler <button class="link-btn" data-action="showScreen" data-arg="hareket">Tümü ›</button></div>
         <div class="section-sub">Bir kayda dokunarak düzenleyebilirsin.</div>
+        <div id="recent-list"></div>
+      </div>
+    </section>
+
+    <!-- HAREKETLER -->
+    <section id="screen-hareket" class="screen">
+      <div class="section" style="margin-top:0">
+        <div class="section-sub" id="tx-period-note"></div>
         <div class="tx-filters" role="search">
           <label for="tx-search" class="sr-only">Hareketlerde ara</label>
           <input type="search" id="tx-search" placeholder="Ara: açıklama, kategori ya da tutar" data-input="onTxFilter" autocomplete="off">
-          <div class="tx-filter-row">
-            <label for="tx-type-filter" class="sr-only">Tür</label>
-            <select id="tx-type-filter" data-change="onTxFilter">
-              <option value="">Tümü</option><option value="Gider">Giderler</option><option value="Gelir">Gelirler</option>
-            </select>
+          <input type="hidden" id="tx-type-filter" value="">
+          <div class="filter-chips" role="group" aria-label="Tür">
+            <button class="fchip active" id="txf-all" data-action="setTxTypeFilter" data-arg="">Tümü</button>
+            <button class="fchip" id="txf-gider" data-action="setTxTypeFilter" data-arg="Gider">Giderler</button>
+            <button class="fchip" id="txf-gelir" data-action="setTxTypeFilter" data-arg="Gelir">Gelirler</button>
             <label for="tx-cat-filter" class="sr-only">Kategori</label>
-            <select id="tx-cat-filter" data-change="onTxFilter"><option value="">Tüm kategoriler</option></select>
+            <select id="tx-cat-filter" class="fchip-select" data-change="onTxFilter"><option value="">Kategori</option></select>
           </div>
           <div class="field-check small"><input type="checkbox" id="tx-search-all" data-change="onTxFilter"><label for="tx-search-all">Tüm zamanlarda ara (seçili dönem yerine)</label></div>
         </div>
@@ -165,33 +195,35 @@
         <div class="amount-input-wrap">
           <span class="curr" id="amount-curr-sign">₺</span>
           <input inputmode="decimal" autocomplete="off" type="text" id="f-amount" placeholder="0,00">
+          <div class="cur-mini" role="group" aria-label="Para Birimi">
+            <button id="cur-try" class="active" data-action="setCurrencyEntry" data-arg="TRY">₺</button>
+            <button id="cur-eur" data-action="setCurrencyEntry" data-arg="EUR">€</button>
+            <button id="cur-usd" data-action="setCurrencyEntry" data-arg="USD">$</button>
+          </div>
         </div>
       </div>
 
       <div class="field">
-        <span class="group-label" id="gl-1">Para Birimi</span>
-        <div class="method-toggle" role="group" aria-labelledby="gl-1">
-          <button id="cur-try" class="active" data-action="setCurrencyEntry" data-arg="TRY">₺ TL</button>
-          <button id="cur-eur" data-action="setCurrencyEntry" data-arg="EUR">€ EUR</button>
-          <button id="cur-usd" data-action="setCurrencyEntry" data-arg="USD">$ USD</button>
+        <span class="group-label" id="gl-cat">Kategori</span>
+        <div class="cat-chips" id="cat-chips" role="group" aria-labelledby="gl-cat"></div>
+        <div id="cat-select-wrap" hidden>
+          <label for="f-category" class="sr-only">Tüm kategoriler</label>
+          <select id="f-category" data-change="onCategoryChanged"></select>
         </div>
       </div>
 
+      <div class="field">
+        <label for="f-desc">Açıklama (isteğe bağlı)</label>
+        <input type="text" id="f-desc" placeholder="boş bırakırsan kategori adı yazılır" maxlength="120">
+      </div>
+
+      <details class="ekle-more" id="ekle-more">
+        <summary><span id="ekle-more-summary">Bugün · Kart</span><span class="ekle-more-link">Değiştir ›</span></summary>
+        <div class="ekle-more-body">
       <div class="field">
         <label for="f-date">Tarih</label>
-        <input type="date" id="f-date">
+        <input type="date" id="f-date" data-change="updateEkleSummary">
       </div>
-
-      <div class="field">
-        <label for="f-desc">Açıklama</label>
-        <input type="text" id="f-desc" placeholder="örn. Market alışverişi" maxlength="120">
-      </div>
-
-      <div class="field">
-        <label for="f-category">Kategori</label>
-        <select id="f-category" data-change="onCategoryChanged"></select>
-      </div>
-
       <div class="field" id="needwant-field">
         <span class="group-label" id="gl-2">Harcama Türü</span>
         <div class="method-toggle" role="group" aria-labelledby="gl-2">
@@ -200,7 +232,6 @@
           <button id="nw-tasarruf" data-action="setNeedWant" data-arg="Tasarruf">Tasarruf</button>
         </div>
       </div>
-
       <div class="field">
         <span class="group-label" id="gl-3">Ödeme Yöntemi</span>
         <div class="method-toggle" role="group" aria-labelledby="gl-3">
@@ -208,32 +239,26 @@
           <button id="method-nakit" data-action="setMethod" data-arg="Nakit">Nakit</button>
         </div>
       </div>
-
       <div class="field" id="installment-field">
         <label for="f-installments">Taksit</label>
-        <select id="f-installments">
+        <select id="f-installments" data-change="updateEkleSummary">
           <option value="1">Tek çekim</option>
         </select>
         <div class="field-help">Taksitli seçersen tutar aylara bölünür ve her ay ayrı bir gider olarak yazılır.</div>
       </div>
+        </div>
+      </details>
 
       <button class="save-btn expense" id="save-btn" data-action="saveEntry">Kaydet</button>
     </section>
 
     <!-- AYARLAR -->
     <section id="screen-ayarlar" class="screen">
-      <div class="section">
-        <div class="section-title">Ana Para Birimi</div>
-        <div class="section-sub">Yatırım toplamları (ve Özet'teki birincil bakiye) bu para biriminde gösterilir. Yurt dışına taşınırsan buradan değiştirebilirsin.</div>
-        <div class="method-toggle">
-          <button id="report-cur-try" class="active" data-action="setReportCurrency" data-arg="TRY">₺ TL</button>
-          <button id="report-cur-eur" data-action="setReportCurrency" data-arg="EUR">€ EUR</button>
-          <button id="report-cur-usd" data-action="setReportCurrency" data-arg="USD">$ USD</button>
-        </div>
-      </div>
-
-      <div class="section">
-        <div class="section-title">Yedekleme ve Veri Güvenliği</div>
+      <div class="set-group-label">Verilerin</div>
+      <div class="set-group">
+      <details class="set-item">
+        <summary><span class="set-title">Yedek al ve geri yükle</span><span class="set-val" id="sv-backup"></span></summary>
+        <div class="set-body">
         <div class="section-sub">Kayıtların yalnızca bu cihazdaki tarayıcıda durur. Düzenli yedek al ve dosyayı telefonun dışında (Drive, iCloud, e-posta) sakla.</div>
         <div id="last-backup-note" class="section-sub"></div>
         <div id="persist-note" class="section-sub"></div>
@@ -250,70 +275,32 @@
             <option value="7">7 günde bir</option><option value="14">14 günde bir</option><option value="30">30 günde bir</option>
           </select>
         </div>
-      </div>
-
-      <div class="section">
-        <div class="section-title">Otomatik Anlık Kayıtlar</div>
+        </div>
+      </details>
+      <details class="set-item">
+        <summary><span class="set-title">Otomatik Anlık Kayıtlar</span><span class="set-val" id="sv-snap"></span></summary>
+        <div class="set-body">
         <div class="section-sub">Uygulama her gün ve her geri yüklemeden önce verinin bir kopyasını bu cihazda saklar (son 12 kopya). Yanlışlıkla bir şey silinirse buradan geri dönebilirsin.</div>
         <div id="snapshot-list"></div>
         <button class="save-btn outline small" data-action="takeSnapshotNow">Şimdi Kopya Al</button>
-      </div>
-
-      <div class="section">
-        <div class="section-title">Eski Uygulamadan Kopyala</div>
+        </div>
+      </details>
+      <details class="set-item">
+        <summary><span class="set-title">Eski Uygulamadan Kopyala</span><span class="set-val" id="sv-v1"></span></summary>
+        <div class="set-body">
         <div class="section-sub">Bütçe Defteri (eski sürüm) bu tarayıcıda açıksa, kayıtlarını buraya kopyalayabilirsin. Eski uygulamadaki veriler yalnızca okunur, orada hiçbir şey değişmez.</div>
         <div id="v1-import-note" class="section-sub"></div>
         <button class="save-btn outline small" data-action="importFromV1">Eski Uygulamadaki Verileri Kopyala</button>
         <div class="field-help">iPhone'da ana ekrana eklenmiş uygulamalar verilerini birbirinden ayrı tutar. Eski uygulamada veri bulunamazsa, orada Ayarlar → Dışa Aktar ile yedek alıp burada "Yedekten Geri Yükle" ile yükleyebilirsin.</div>
+        </div>
+      </details>
       </div>
 
-      <div class="section">
-        <div class="section-title">Başlangıç Bakiyesi</div>
-        <div class="section-sub">Uygulamayı kullanmaya başladığın andaki gerçek bakiyeni bir kereliğine gir — sonraki her ay bu üzerinden otomatik devreder.</div>
-        <div class="field">
-          <label for="f-initbal-try">Başlangıç Bakiyesi (₺)</label>
-          <input inputmode="decimal" autocomplete="off" type="text" id="f-initbal-try" placeholder="örn. 5000">
-        </div>
-        <div class="field">
-          <label for="f-initbal-eur">Başlangıç Bakiyesi (€)</label>
-          <input inputmode="decimal" autocomplete="off" type="text" id="f-initbal-eur" placeholder="örn. 0">
-        </div>
-        <div class="field">
-          <label for="f-initbal-usd">Başlangıç Bakiyesi ($)</label>
-          <input inputmode="decimal" autocomplete="off" type="text" id="f-initbal-usd" placeholder="örn. 0">
-        </div>
-        <button class="save-btn neutral small" data-action="saveInitialBalance">Başlangıç Bakiyesini Kaydet</button>
-      </div>
-
-      <div class="section">
-        <div class="section-title">Döviz Kurları</div>
-        <div class="section-sub">Uygulamanın her yerinde tek bir kur kullanılır: Yatırım ekranında internetten çekilen (ya da orada elle düzelttiğin) kur. Aşağıdaki değerler yalnızca kur hiç alınamadığında yedek olarak kullanılır.</div>
-        <div id="rates-status" class="section-sub"></div>
-        <div class="field">
-          <label for="f-fallback-eur">Yedek kur: 1 € = kaç ₺</label>
-          <input inputmode="decimal" autocomplete="off" type="text" id="f-fallback-eur" placeholder="örn. 41.50">
-        </div>
-        <div class="field">
-          <label for="f-fallback-usd">Yedek kur: 1 $ = kaç ₺</label>
-          <input inputmode="decimal" autocomplete="off" type="text" id="f-fallback-usd" placeholder="örn. 36.20">
-        </div>
-        <button class="save-btn neutral small" data-action="saveFallbackRates">Yedek Kurları Kaydet</button>
-      </div>
-
-      <div class="section">
-        <div class="section-title">Özel Kategoriler</div>
-        <div class="section-sub">Hazır listede olmayan bir kategori mi lazım? Buradan ekle — Ekle ekranındaki listede otomatik görünür.</div>
-        <div id="custom-cat-list"></div>
-        <div class="type-toggle" role="group">
-          <button id="custom-cat-gider" class="active expense" data-action="setCustomCatType" data-arg="Gider">Gider</button>
-          <button id="custom-cat-gelir" data-action="setCustomCatType" data-arg="Gelir">Gelir</button>
-        </div>
-        <div class="field"><label for="custom-cat-name">Kategori Adı</label><input type="text" id="custom-cat-name" placeholder="örn. Evcil Hayvan" maxlength="40"></div>
-        <button class="save-btn neutral small" data-action="addCustomCategory">Kategori Ekle</button>
-      </div>
-
-      <div class="section">
-        <div class="section-title">Kategori Bazlı Bütçe Limitleri</div>
+      <div class="set-group-label">Bütçe ve kayıtlar</div>
+      <div class="set-group">
+      <details class="set-item">
+        <summary><span class="set-title">Bütçe limitleri</span><span class="set-val" id="sv-budgets"></span></summary>
+        <div class="set-body">
         <div class="section-sub">Bir kategori seç, limit gir — "Bu Ay" özetinde aşımı göreceksin. Euro ve dolar giderleri de güncel kurla ₺'ye çevrilerek limite sayılır.</div>
         <div id="budget-list"></div>
         <div class="field">
@@ -325,10 +312,11 @@
           <input inputmode="decimal" autocomplete="off" type="text" id="budget-cat-amount" placeholder="örn. 1000">
         </div>
         <button class="save-btn neutral small" data-action="setCategoryBudget">Limit Belirle</button>
-      </div>
-
-      <div class="section" id="recurring-section">
-        <div class="section-title">Sabit / Tekrarlayan Kayıtlar</div>
+        </div>
+      </details>
+      <details class="set-item" id="recurring-section">
+        <summary><span class="set-title">Tekrarlayan kayıtlar</span><span class="set-val" id="sv-rec"></span></summary>
+        <div class="set-body">
         <div class="section-sub">Kira, fatura, maaş gibi düzenli kayıtları her ay otomatik eklet. Uygulamayı bir süre açmasan da, açtığında kaçan aylar da eklenir. Düzenlemek için bir kayda dokun.</div>
         <div id="recurring-list"></div>
         <div class="edit-banner" id="rec-edit-banner" style="display:none;">
@@ -367,41 +355,111 @@
           </div>
         </div>
         <button class="save-btn expense" id="rec-save-btn" data-action="saveRecurring">Tekrarlayan Kayıt Ekle</button>
+        </div>
+      </details>
+      <details class="set-item">
+        <summary><span class="set-title">Özel Kategoriler</span><span class="set-val" id="sv-cats"></span></summary>
+        <div class="set-body">
+        <div class="section-sub">Hazır listede olmayan bir kategori mi lazım? Buradan ekle — Ekle ekranındaki listede otomatik görünür.</div>
+        <div id="custom-cat-list"></div>
+        <div class="type-toggle" role="group">
+          <button id="custom-cat-gider" class="active expense" data-action="setCustomCatType" data-arg="Gider">Gider</button>
+          <button id="custom-cat-gelir" data-action="setCustomCatType" data-arg="Gelir">Gelir</button>
+        </div>
+        <div class="field"><label for="custom-cat-name">Kategori Adı</label><input type="text" id="custom-cat-name" placeholder="örn. Evcil Hayvan" maxlength="40"></div>
+        <button class="save-btn neutral small" data-action="addCustomCategory">Kategori Ekle</button>
+        </div>
+      </details>
+      <details class="set-item">
+        <summary><span class="set-title">Başlangıç Bakiyesi</span><span class="set-val" id="sv-initbal"></span></summary>
+        <div class="set-body">
+        <div class="section-sub">Uygulamayı kullanmaya başladığın andaki gerçek bakiyeni bir kereliğine gir — sonraki her ay bu üzerinden otomatik devreder.</div>
+        <div class="field">
+          <label for="f-initbal-try">Başlangıç Bakiyesi (₺)</label>
+          <input inputmode="decimal" autocomplete="off" type="text" id="f-initbal-try" placeholder="örn. 5000">
+        </div>
+        <div class="field">
+          <label for="f-initbal-eur">Başlangıç Bakiyesi (€)</label>
+          <input inputmode="decimal" autocomplete="off" type="text" id="f-initbal-eur" placeholder="örn. 0">
+        </div>
+        <div class="field">
+          <label for="f-initbal-usd">Başlangıç Bakiyesi ($)</label>
+          <input inputmode="decimal" autocomplete="off" type="text" id="f-initbal-usd" placeholder="örn. 0">
+        </div>
+        <button class="save-btn neutral small" data-action="saveInitialBalance">Başlangıç Bakiyesini Kaydet</button>
+        </div>
+      </details>
       </div>
 
-      <div class="section">
-        <div class="section-title">Görünüm</div>
+      <div class="set-group-label">Uygulama</div>
+      <div class="set-group">
+      <details class="set-item">
+        <summary><span class="set-title">Ana Para Birimi</span><span class="set-val" id="sv-report"></span></summary>
+        <div class="set-body">
+        <div class="section-sub">Yatırım toplamları (ve Özet'teki birincil bakiye) bu para biriminde gösterilir. Yurt dışına taşınırsan buradan değiştirebilirsin.</div>
+        <div class="method-toggle">
+          <button id="report-cur-try" class="active" data-action="setReportCurrency" data-arg="TRY">₺ TL</button>
+          <button id="report-cur-eur" data-action="setReportCurrency" data-arg="EUR">€ EUR</button>
+          <button id="report-cur-usd" data-action="setReportCurrency" data-arg="USD">$ USD</button>
+        </div>
+        </div>
+      </details>
+      <details class="set-item">
+        <summary><span class="set-title">Yedek döviz kurları</span><span class="set-val" id="sv-rates"></span></summary>
+        <div class="set-body">
+        <div class="section-sub">Uygulamanın her yerinde tek bir kur kullanılır: Yatırım ekranında internetten çekilen (ya da orada elle düzelttiğin) kur. Aşağıdaki değerler yalnızca kur hiç alınamadığında yedek olarak kullanılır.</div>
+        <div id="rates-status" class="section-sub"></div>
+        <div class="field">
+          <label for="f-fallback-eur">Yedek kur: 1 € = kaç ₺</label>
+          <input inputmode="decimal" autocomplete="off" type="text" id="f-fallback-eur" placeholder="örn. 41.50">
+        </div>
+        <div class="field">
+          <label for="f-fallback-usd">Yedek kur: 1 $ = kaç ₺</label>
+          <input inputmode="decimal" autocomplete="off" type="text" id="f-fallback-usd" placeholder="örn. 36.20">
+        </div>
+        <button class="save-btn neutral small" data-action="saveFallbackRates">Yedek Kurları Kaydet</button>
+        </div>
+      </details>
+      <details class="set-item">
+        <summary><span class="set-title">Görünüm</span><span class="set-val" id="sv-theme"></span></summary>
+        <div class="set-body">
         <div class="field">
           <label for="theme-select">Tema</label>
           <select id="theme-select" data-change="saveTheme">
             <option value="auto">Telefonun ayarına göre</option><option value="light">Açık</option><option value="dark">Koyu</option>
           </select>
         </div>
-      </div>
-
-      <div class="section">
-        <div class="section-title">Uygulama Kilidi</div>
+        </div>
+      </details>
+      <details class="set-item">
+        <summary><span class="set-title">Uygulama Kilidi</span><span class="set-val" id="sv-lock"></span></summary>
+        <div class="set-body">
         <div class="section-sub">Uygulama açılırken ve bir süre arka planda kaldıktan sonra PIN sorar. Telefonu eline alan biri kayıtlarını göremesin diye bir perdedir; verileri şifrelemez.</div>
         <div id="lock-status" class="section-sub"></div>
         <button class="save-btn neutral small" id="lock-set-btn" data-action="setupLock">PIN Belirle</button>
         <button class="save-btn outline small" id="lock-remove-btn" data-action="removeLock" hidden>PIN Kilidini Kaldır</button>
-      </div>
-
-      <div class="section">
-        <div class="section-title">Hisse Fiyatları</div>
+        </div>
+      </details>
+      <details class="set-item">
+        <summary><span class="set-title">Hisse Fiyatları</span><span class="set-val" id="sv-stock"></span></summary>
+        <div class="set-body">
         <div class="field-check"><input type="checkbox" id="auto-stock-prices" data-change="saveAutoStockPrices"><label for="auto-stock-prices">Yatırım ekranı açılınca fiyatları otomatik çek</label></div>
         <div class="field-help">Hisse fiyatları Yahoo Finance'ten, ücretsiz aracı servisler (allorigins.win, corsproxy.io, codetabs.com) üzerinden alınır; biri çalışmazsa sıradaki denenir. Bu servisler hangi sembolleri sorguladığını görebilir. Hiçbirine ulaşılamazsa fiyatı elle girebilirsin. Fon fiyatları otomatik alınamıyor.</div>
       </div>
 
       <div class="section about">
-        <div class="section-sub">Hesap Defteri v2 · sürüm <span id="app-version"></span></div>
+        </div>
+      </details>
       </div>
+
+      <div class="app-version-line">Hesap Defteri v2 · sürüm <span id="app-version"></span></div>
     </section>
 
     <!-- YATIRIM -->
     <section id="screen-yatirim" class="screen">
       <div class="invest-subtabs" role="group">
-        <button id="inv-tab-fx" class="active" data-action="setInvestTab" data-arg="fx">Döviz &amp; Altın</button>
+        <button id="inv-tab-all" class="active" data-action="setInvestTab" data-arg="all">Genel</button>
+        <button id="inv-tab-fx" data-action="setInvestTab" data-arg="fx">Döviz &amp; Altın</button>
         <button id="inv-tab-fund" data-action="setInvestTab" data-arg="fund">Hisse &amp; Fon</button>
         <button id="inv-tab-save" data-action="setInvestTab" data-arg="save">Birikim</button>
         <button id="inv-tab-cal" data-action="setInvestTab" data-arg="cal">Takvim</button>
@@ -425,13 +483,24 @@
         <div id="allocation-chart"></div>
       </div>
 
+      <!-- Genel -->
+      <div id="inv-panel-all" class="invest-panel">
+        <div class="section-title row-title">Varlıklarım <span class="rates-sum" id="all-rates-note"></span></div>
+        <div id="all-holdings"></div>
+        <button class="save-btn neutral small" data-action="openAddSheet" data-arg="doviz">+ Varlık Ekle</button>
+        <div id="all-upcoming"></div>
+      </div>
+
       <!-- Döviz & Altın -->
-      <div id="inv-panel-fx" class="invest-panel">
+      <div id="inv-panel-fx" class="invest-panel" style="display:none;">
+        <div id="fx-warning"></div>
+        <details class="rates-box" id="rates-box">
+          <summary><span>Kurlar ve altın fiyatı</span><span class="rates-sum" id="rates-sum">otomatik</span></summary>
+          <div class="rates-body">
         <div class="refresh-row">
           <span class="updated-note" id="fx-updated">Henüz güncellenmedi</span>
           <button class="refresh-btn" data-action="fetchLiveRates">Kurları Güncelle</button>
         </div>
-        <div id="fx-warning"></div>
 
         <div class="rate-row">
           <div><div class="rate-label">USD / TRY</div><div class="rate-sub">otomatik çekilir, elle de düzeltebilirsin</div></div>
@@ -453,43 +522,9 @@
           <button class="save-btn neutral small" data-action="saveGoldPrices">Fiyatları Kaydet</button>
         </details>
 
-        <div class="section-title" style="margin-top:20px;">Varlık Ekle</div>
-        <div class="type-toggle" role="group">
-          <button id="fx-type-doviz" class="active income" data-action="setFxType" data-arg="doviz">Döviz</button>
-          <button id="fx-type-altin" class="income" data-action="setFxType" data-arg="altin">Altın</button>
-        </div>
-
-        <div class="field" id="fx-currency-field">
-          <span class="group-label" id="gl-5">Para Birimi</span>
-          <div class="method-toggle" role="group" aria-labelledby="gl-5">
-            <button id="fx-cur-usd" class="active" data-action="setFxCurrency" data-arg="USD">USD ($)</button>
-            <button id="fx-cur-eur" data-action="setFxCurrency" data-arg="EUR">EUR (€)</button>
-          </div>
-        </div>
-
-        <div class="field" id="fx-goldtype-field" style="display:none;">
-          <label for="fx-goldtype">Altın Türü</label>
-          <select id="fx-goldtype" data-change="onFxFormInput"></select>
-          <div class="gold-disclaimer">Ziynet altın fiyatı girmediysen değer, saf altın ağırlığı üzerinden gram altın fiyatına göre yaklaşık hesaplanır — işçilik farkı nedeniyle gerçek fiyattan sapabilir.</div>
-        </div>
-
-        <div class="field">
-          <label for="fx-qty" id="fx-qty-label">Miktar</label>
-          <input inputmode="decimal" autocomplete="off" type="text" id="fx-qty" placeholder="0" data-input="onFxFormInput" aria-describedby="fx-auto-price">
-          <div class="auto-price" id="fx-auto-price" aria-live="polite"></div>
-        </div>
-        <div class="field">
-          <label for="fx-date">Tarih</label>
-          <input type="date" id="fx-date" data-change="onFxFormInput">
-        </div>
-        <details class="manual-price" id="fx-manual">
-          <summary>Farklı bir fiyattan aldım</summary>
-          <div class="field">
-            <label for="fx-cost">Ödediğin toplam tutar (₺)</label>
-            <input inputmode="decimal" autocomplete="off" type="text" id="fx-cost" placeholder="boş bırakırsan güncel fiyattan hesaplanır" data-input="onFxFormInput">
           </div>
         </details>
-        <button class="save-btn neutral small" data-action="addFxHolding">Varlık Ekle</button>
+        <button class="save-btn neutral small" data-action="openAddSheet" data-arg="doviz">+ Varlık Ekle</button>
 
         <div class="section-title" style="margin-top:10px;">Varlıklarım</div>
         <div id="fx-list"></div>
@@ -497,45 +532,7 @@
 
       <!-- Hisse & Fon -->
       <div id="inv-panel-fund" class="invest-panel" style="display:none;">
-        <div class="section-title">Pozisyon Ekle (Alım)</div>
-        <div class="type-toggle" role="group" style="flex-wrap:wrap;">
-          <button id="pos-class-bist" class="active income" data-action="setPosClass" data-arg="bist" style="flex:1 1 30%;">BIST Hisse</button>
-          <button id="pos-class-yabanci" class="income" data-action="setPosClass" data-arg="yabanci" style="flex:1 1 30%;">Yabancı Hisse</button>
-          <button id="pos-class-fon" class="income" data-action="setPosClass" data-arg="fon" style="flex:1 1 30%;">Fon</button>
-        </div>
-
-        <div class="field" id="pos-currency-field" style="display:none;">
-          <span class="group-label" id="gl-6">Para Birimi</span>
-          <div class="method-toggle" role="group" aria-labelledby="gl-6">
-            <button id="pos-cur-usd" class="active" data-action="setPosCurrency" data-arg="USD">$ USD</button>
-            <button id="pos-cur-eur" data-action="setPosCurrency" data-arg="EUR">€ EUR</button>
-          </div>
-        </div>
-
-        <div class="field">
-          <label for="pos-symbol" id="pos-symbol-label">Sembol (örn. EREGL)</label>
-          <input type="text" id="pos-symbol" placeholder="BIST'te / borsada listelendiği gibi yaz" autocapitalize="characters" autocomplete="off" data-change="onPosFormInput">
-        </div>
-        <div class="field">
-          <label for="pos-qty" id="pos-lot-label">Lot / Adet</label>
-          <input inputmode="decimal" autocomplete="off" type="text" id="pos-qty" data-input="onPosFormInput" aria-describedby="pos-auto-price">
-          <div class="auto-price" id="pos-auto-price" aria-live="polite"></div>
-        </div>
-        <div class="field"><label for="pos-date">Alış Tarihi</label><input type="date" id="pos-date" data-change="onPosFormInput"></div>
-        <details class="manual-price" id="pos-manual">
-          <summary>Farklı bir fiyattan aldım</summary>
-          <div class="field"><label for="pos-price" id="pos-price-label">Alış Fiyatı (₺, birim başı)</label><input inputmode="decimal" autocomplete="off" type="text" id="pos-price" placeholder="boş bırakırsan güncel fiyat kullanılır" data-input="onPosFormInput"></div>
-        </details>
-        <div class="field" id="pos-ledger-field" style="display:none;">
-          <span class="group-label" id="gl-pos-ledger">Deftere nasıl yazılsın?</span>
-          <div class="method-toggle" role="group" aria-labelledby="gl-pos-ledger">
-            <button id="pos-ledger-try" class="active" data-action="setPosLedger" data-arg="TRY">₺ karşılığı</button>
-            <button id="pos-ledger-same" data-action="setPosLedger" data-arg="same">Kendi para biriminde</button>
-          </div>
-          <div class="field-help">₺ karşılığı seçilirse işlem tarihindeki kur kullanılır ve kayda yazılır.</div>
-        </div>
-        <button class="save-btn neutral small" data-action="addPosition">Alım Ekle</button>
-        <div class="section-sub">Sadece sembolü ve adedi yazman yeterli: alış fiyatı internetten otomatik alınır. Fiyat alınamazsa (örneğin fonlarda) eklerken sorulur. Aynı sembolü tekrar eklersen mevcut pozisyona yeni bir alım olarak eklenir.</div>
+        <button class="save-btn neutral small" data-action="openAddSheet" data-arg="hisse">+ Alım Ekle</button>
 
         <div class="section-title" style="margin-top:20px;">Pozisyonlarım</div>
         <div class="section-sub">Her pozisyonda güncel fiyatı elle girebilir, satış yapabilir ya da fiyat çekmeyi deneyebilirsin. Fiyatın en son ne zaman alındığı her pozisyonun altında yazar.</div>
@@ -621,6 +618,94 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+
+  <div class="sheet-backdrop" id="add-sheet-bg" hidden data-action="closeAddSheet"></div>
+  <div class="add-sheet" id="add-sheet" role="dialog" aria-modal="true" aria-labelledby="add-sheet-title" hidden>
+    <div class="sheet-grab" aria-hidden="true"></div>
+    <div class="sheet-head"><h2 id="add-sheet-title">Varlık ekle</h2><button class="sheet-close" data-action="closeAddSheet" aria-label="Kapat">✕</button></div>
+    <div class="type-toggle" role="group" aria-label="Ne aldın?">
+      <button id="fx-type-doviz" class="active income" data-action="setSheetType" data-arg="doviz">Döviz</button>
+      <button id="fx-type-altin" class="income" data-action="setSheetType" data-arg="altin">Altın</button>
+      <button id="sheet-type-hisse" class="income" data-action="setSheetType" data-arg="hisse">Hisse &amp; Fon</button>
+    </div>
+    <div id="sheet-fx">
+
+        <div class="field" id="fx-currency-field">
+          <span class="group-label" id="gl-5">Para Birimi</span>
+          <div class="method-toggle" role="group" aria-labelledby="gl-5">
+            <button id="fx-cur-usd" class="active" data-action="setFxCurrency" data-arg="USD">USD ($)</button>
+            <button id="fx-cur-eur" data-action="setFxCurrency" data-arg="EUR">EUR (€)</button>
+          </div>
+        </div>
+
+        <div class="field" id="fx-goldtype-field" style="display:none;">
+          <label for="fx-goldtype">Altın Türü</label>
+          <select id="fx-goldtype" data-change="onFxFormInput"></select>
+          <div class="gold-disclaimer">Ziynet altın fiyatı girmediysen değer, saf altın ağırlığı üzerinden gram altın fiyatına göre yaklaşık hesaplanır — işçilik farkı nedeniyle gerçek fiyattan sapabilir.</div>
+        </div>
+
+        <div class="field">
+          <label for="fx-qty" id="fx-qty-label">Miktar</label>
+          <input inputmode="decimal" autocomplete="off" type="text" id="fx-qty" placeholder="0" data-input="onFxFormInput" aria-describedby="fx-auto-price">
+          <div class="auto-price" id="fx-auto-price" aria-live="polite"></div>
+        </div>
+        <div class="field">
+          <label for="fx-date">Tarih</label>
+          <input type="date" id="fx-date" data-change="onFxFormInput">
+        </div>
+        <details class="manual-price" id="fx-manual">
+          <summary>Farklı bir fiyattan aldım</summary>
+          <div class="field">
+            <label for="fx-cost">Ödediğin toplam tutar (₺)</label>
+            <input inputmode="decimal" autocomplete="off" type="text" id="fx-cost" placeholder="boş bırakırsan güncel fiyattan hesaplanır" data-input="onFxFormInput">
+          </div>
+        </details>
+        <button class="save-btn neutral small" data-action="addFxHolding">Varlık Ekle</button>
+
+    </div>
+    <div id="sheet-pos" hidden>
+        <div class="type-toggle" role="group" style="flex-wrap:wrap;">
+          <button id="pos-class-bist" class="active income" data-action="setPosClass" data-arg="bist" style="flex:1 1 30%;">BIST Hisse</button>
+          <button id="pos-class-yabanci" class="income" data-action="setPosClass" data-arg="yabanci" style="flex:1 1 30%;">Yabancı Hisse</button>
+          <button id="pos-class-fon" class="income" data-action="setPosClass" data-arg="fon" style="flex:1 1 30%;">Fon</button>
+        </div>
+
+        <div class="field" id="pos-currency-field" style="display:none;">
+          <span class="group-label" id="gl-6">Para Birimi</span>
+          <div class="method-toggle" role="group" aria-labelledby="gl-6">
+            <button id="pos-cur-usd" class="active" data-action="setPosCurrency" data-arg="USD">$ USD</button>
+            <button id="pos-cur-eur" data-action="setPosCurrency" data-arg="EUR">€ EUR</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="pos-symbol" id="pos-symbol-label">Sembol (örn. EREGL)</label>
+          <input type="text" id="pos-symbol" placeholder="BIST'te / borsada listelendiği gibi yaz" autocapitalize="characters" autocomplete="off" data-change="onPosFormInput">
+        </div>
+        <div class="field">
+          <label for="pos-qty" id="pos-lot-label">Lot / Adet</label>
+          <input inputmode="decimal" autocomplete="off" type="text" id="pos-qty" data-input="onPosFormInput" aria-describedby="pos-auto-price">
+          <div class="auto-price" id="pos-auto-price" aria-live="polite"></div>
+        </div>
+        <div class="field"><label for="pos-date">Alış Tarihi</label><input type="date" id="pos-date" data-change="onPosFormInput"></div>
+        <details class="manual-price" id="pos-manual">
+          <summary>Farklı bir fiyattan aldım</summary>
+          <div class="field"><label for="pos-price" id="pos-price-label">Alış Fiyatı (₺, birim başı)</label><input inputmode="decimal" autocomplete="off" type="text" id="pos-price" placeholder="boş bırakırsan güncel fiyat kullanılır" data-input="onPosFormInput"></div>
+        </details>
+        <div class="field" id="pos-ledger-field" style="display:none;">
+          <span class="group-label" id="gl-pos-ledger">Deftere nasıl yazılsın?</span>
+          <div class="method-toggle" role="group" aria-labelledby="gl-pos-ledger">
+            <button id="pos-ledger-try" class="active" data-action="setPosLedger" data-arg="TRY">₺ karşılığı</button>
+            <button id="pos-ledger-same" data-action="setPosLedger" data-arg="same">Kendi para biriminde</button>
+          </div>
+          <div class="field-help">₺ karşılığı seçilirse işlem tarihindeki kur kullanılır ve kayda yazılır.</div>
+        </div>
+        <button class="save-btn neutral small" data-action="addPosition">Alım Ekle</button>
+        <div class="section-sub">Sadece sembolü ve adedi yazman yeterli: alış fiyatı internetten otomatik alınır. Fiyat alınamazsa (örneğin fonlarda) eklerken sorulur. Aynı sembolü tekrar eklersen mevcut pozisyona yeni bir alım olarak eklenir.</div>
+
+    </div>
+  </div>
+
   <div class="modal" id="modal"><div class="modal-box" role="dialog" aria-modal="true"></div></div>
 
   <div class="lock-screen" id="lock-screen" hidden>
@@ -638,26 +723,29 @@
       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg>
       Özet
     </button>
-    <button id="nav-ekle" data-action="showScreen" data-arg="ekle">
-      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
-      Ekle
+    <button id="nav-hareket" data-action="showScreen" data-arg="hareket">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+      Hareketler
     </button>
-    <button id="nav-ayarlar" data-action="showScreen" data-arg="ayarlar">
-      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.65 1.65 0 004.6 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06A1.65 1.65 0 009 4.6a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
-      Ayarlar
+    <button id="nav-ekle" class="nav-fab" data-action="showScreen" data-arg="ekle" aria-label="Yeni kayıt ekle">
+      <span class="fab-circle"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
     </button>
     <button id="nav-yatirim" data-action="showScreen" data-arg="yatirim">
       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8M21 7v6M21 7h-6"/></svg>
       Yatırım
     </button>
+    <button id="nav-ayarlar" data-action="showScreen" data-arg="ayarlar">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.65 1.65 0 004.6 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06A1.65 1.65 0 009 4.6a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+      Ayarlar
+    </button>
   </nav>
 </div>
 
-<script src="js/core.js?v=2.1.0"></script>
-<script src="js/storage.js?v=2.1.0"></script>
-<script src="js/ui.js?v=2.1.0"></script>
-<script src="js/app.js?v=2.1.0"></script>
-<script src="js/invest.js?v=2.1.0"></script>
-<script src="js/main.js?v=2.1.0"></script>
+<script src="js/core.js?v=2.2.0"></script>
+<script src="js/storage.js?v=2.2.0"></script>
+<script src="js/ui.js?v=2.2.0"></script>
+<script src="js/app.js?v=2.2.0"></script>
+<script src="js/invest.js?v=2.2.0"></script>
+<script src="js/main.js?v=2.2.0"></script>
 </body>
 </html>

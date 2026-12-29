@@ -56,11 +56,13 @@ function setFxType(kind){
   $('fx-currency-field').style.display = kind==='doviz' ? 'block' : 'none';
   $('fx-goldtype-field').style.display = kind==='altin' ? 'block' : 'none';
   $('fx-qty-label').textContent = kind==='altin' ? 'Miktar (adet)' : 'Miktar';
+  onFxFormInput();
 }
 function setFxCurrency(cur){
   currentFxCurrency = cur;
   $('fx-cur-usd').classList.toggle('active', cur==='USD');
   $('fx-cur-eur').classList.toggle('active', cur==='EUR');
+  onFxFormInput();
 }
 
 // ---------- ziynet altın fiyatları ----------
@@ -225,6 +227,45 @@ function fxHoldingLabel(h, qty){
   return `${q.toLocaleString('tr-TR')} adet ${goldTypeById(h.goldType).label}`;
 }
 
+// Kurlar 30 dakikadan eskiyse alımdan önce yenilenir.
+async function ensureFreshRates(maxAgeMin){
+  const age = invRates.lastFetched ? (Date.now() - new Date(invRates.lastFetched)) / 60000 : Infinity;
+  if(age > (maxAgeMin || 30)) await fetchLiveRates(true);
+}
+
+// Formdaki seçime göre birim fiyat: { unit, how } ya da null.
+function fxFormUnit(kind, currency, goldType, date){
+  const today = date === todayISO();
+  if(kind === 'doviz'){
+    if(!today) return { unit: null, how: 'past' };
+    const r = getRate(currency);
+    return r ? { unit: r, how: rateSource(currency) === 'live' ? 'güncel kur' : 'yedek kur' } : null;
+  }
+  const v = fxUnitValueTRY({ kind: 'altin', goldType });
+  if(!(v > 0)) return null;
+  const gt = goldTypeById(goldType);
+  const piece = settings.goldPrices && settings.goldPrices[gt.id] > 0;
+  return { unit: v, how: piece ? 'girdiğin ziynet fiyatı' : 'güncel gram altın fiyatı', approx: !today || !piece && gt.id !== 'gram' };
+}
+
+function onFxFormInput(){
+  const el = $('fx-auto-price');
+  if(!el) return;
+  el.classList.remove('warn');
+  const qty = C.parseNumber($('fx-qty').value);
+  const date = C.isValidISODate($('fx-date').value) ? $('fx-date').value : todayISO();
+  const costIn = C.parseNumber($('fx-cost').value);
+  const kind = currentFxType, cur = currentFxCurrency, gtId = $('fx-goldtype').value;
+  if(costIn > 0){ el.textContent = 'Girdiğin tutar kullanılacak.'; return; }
+  const u = fxFormUnit(kind, cur, gtId, date);
+  const unitLabel = kind === 'doviz' ? `1 ${CUR_SYMBOL[cur]} = ${fmtRate(u && u.unit)} ₺` : `1 adet ${goldTypeById(gtId).label} ≈ ${fmt(u && u.unit, 'TRY')}`;
+  if(u && u.how === 'past'){ el.textContent = 'Fiyatı yazmana gerek yok: o günün kuru internetten alınacak.'; return; }
+  if(!u){ el.classList.add('warn'); el.textContent = 'Şu an kur alınamıyor. Eklerken ödediğin tutarı soracağım.'; return; }
+  if(qty > 0) el.innerHTML = `Toplam <strong>${esc(fmt(C.round2(u.unit * qty), 'TRY'))}</strong> olarak yazılacak${u.approx ? ' (yaklaşık)' : ''} · ${esc(unitLabel)}, ${esc(u.how)}`;
+  else el.textContent = `Fiyatı yazmana gerek yok · ${unitLabel}, ${u.how}`;
+}
+function fmtRate(v){ return v > 0 ? v.toLocaleString('tr-TR', { maximumFractionDigits: 4 }) : '—'; }
+
 async function addFxHolding(){
   const qty = C.parseNumber($('fx-qty').value);
   if(!(qty > 0)){ $('fx-qty').focus(); UI.toast('Miktar gir'); return; }
@@ -235,22 +276,23 @@ async function addFxHolding(){
   else holding.goldType = $('fx-goldtype').value;
 
   let cost = costIn > 0 ? C.round2(costIn) : null;
-  let estimated = false, fxRate = null;
+  let estimated = false, fxRate = null, how = '';
   if(!cost){
-    // Maliyet girilmediyse: döviz için işlem tarihindeki kur, altın için güncel fiyat.
+    // Fiyat girilmediyse: döviz için işlem günündeki kur, altın için güncel fiyat.
+    if(date === todayISO()) await ensureFreshRates(30);
     let unit = null;
     if(holding.kind === 'doviz'){
       unit = date === todayISO() ? getRate(holding.currency) : await fetchHistoricalRate(holding.currency, date);
-      if(unit) fxRate = unit;
+      if(unit){ fxRate = unit; how = date === todayISO() ? 'güncel kurla' : 'o günün kuruyla'; }
     } else {
-      const v = fxUnitValueTRY(holding);
-      unit = v > 0 ? v : null;
+      const u = fxFormUnit('altin', null, holding.goldType, todayISO());
+      if(u){ unit = u.unit; estimated = date !== todayISO() || !!u.approx; how = 'güncel altın fiyatıyla'; }
     }
-    if(unit){ cost = C.round2(unit * qty); estimated = holding.kind === 'altin' && date !== todayISO(); }
+    if(unit){ cost = C.round2(unit * qty); }
     else {
       const r = await UI.form({
-        title: 'Maliyet gerekli',
-        message: `${fxHoldingLabel(holding)} için fiyat ya da kur alınamadı. Defterde gider olarak yazılabilmesi için ne kadar ödediğini gir.`,
+        title: 'Fiyat alınamadı',
+        message: `${fxHoldingLabel(holding)} için şu an kur ya da fiyat alınamadı. Deftere gider olarak yazabilmem için ne kadar ödediğini gir.`,
         fields: [{ name: 'cost', label: 'Toplam ödenen (₺)', type: 'number', step: '0.01', min: '0' }],
         submitLabel: 'Ekle',
         validate: v => !(v.cost > 0) ? 'Geçerli bir tutar gir' : null,
@@ -260,14 +302,16 @@ async function addFxHolding(){
     }
   }
   holding.cost = cost;
-  if(!(costIn > 0)) holding.costEstimated = true;
+  if(!(costIn > 0) && estimated) holding.costEstimated = true;
   invFx.unshift(holding);
   persistInvFx();
   addAutoInvestEntry('Gider', cost, 'TRY', 'Yatırım', `Yatırım alımı: ${fxHoldingLabel(holding)}${estimated ? ' (yaklaşık)' : ''}`, date, holding.id, fxRate);
 
   $('fx-qty').value = '';
   $('fx-cost').value = '';
-  UI.toast('Varlık eklendi ve gider olarak kaydedildi');
+  $('fx-manual').open = false;
+  onFxFormInput();
+  UI.toast(`Eklendi: ${fxHoldingLabel(holding)} = ${fmt(cost, 'TRY')}${how ? ' (' + how + ')' : ''}, gider olarak yazıldı`);
   renderInvestments();
 }
 
@@ -336,6 +380,7 @@ async function deleteFxHolding(id){
 }
 
 function renderInvestments(){
+  onFxFormInput();
   const listEl = $('fx-list');
   const open = invFx.filter(h => h.qty > 0);
   const closed = invFx.filter(h => !(h.qty > 0));
@@ -398,6 +443,8 @@ function setPosClass(cls){
   $('pos-symbol-label').textContent = cls==='fon' ? 'Fon Kodu (örn. AFT)' : 'Sembol (borsada listelendiği gibi)';
   $('pos-lot-label').textContent = cls==='fon' ? 'Pay Adedi' : 'Lot / Adet';
   $('pos-price-label').textContent = `Alış Fiyatı (${CUR_SYMBOL[cur]}, birim başı)`;
+  if($('pos-manual')) $('pos-manual').open = cls === 'fon';
+  onPosFormInput();
 }
 function setPosCurrency(cur){
   currentPosCurrency = cur;
@@ -433,20 +480,28 @@ async function recordPositionBuy(p, qty, price, date, ledgerMode){
 async function addPosition(){
   const symbol = C.cleanText($('pos-symbol').value, 20).toUpperCase();
   const qty = C.parseNumber($('pos-qty').value);
-  const price = C.parseNumber($('pos-price').value);
+  let price = C.parseNumber($('pos-price').value);
   const date = C.isValidISODate($('pos-date').value) ? $('pos-date').value : todayISO();
   if(!symbol){ $('pos-symbol').focus(); return; }
-  if(!(qty > 0)){ $('pos-qty').focus(); return; }
-  if(!(price > 0)){ $('pos-price').focus(); return; }
+  if(!(qty > 0)){ $('pos-qty').focus(); UI.toast('Adet gir'); return; }
   const currency = currentPosClass === 'yabanci' ? currentPosCurrency : 'TRY';
+  let auto = false;
+  if(!(price > 0)){
+    const got = await resolveBuyPrice(currentPosClass, symbol, currency, date);
+    if(!got) return;
+    price = got.price; auto = got.auto;
+  }
   let p = invPositions.find(x => x.assetClass === currentPosClass && x.symbol === symbol && x.currency === currency);
   const isNew = !p;
-  if(isNew) p = { id: uid(), assetClass: currentPosClass, symbol, currency, lots: [], sales: [], currentPrice: price, lastPriceUpdate: null };
+  if(isNew) p = { id: uid(), assetClass: currentPosClass, symbol, currency, lots: [], sales: [], currentPrice: price, lastPriceUpdate: auto && date === todayISO() ? new Date().toISOString() : null, priceSource: auto && date === todayISO() ? 'otomatik' : undefined };
   if(isNew) invPositions.unshift(p);
   const ok = await recordPositionBuy(p, qty, price, date, currentPosLedger);
   if(!ok){ if(isNew) invPositions = invPositions.filter(x => x !== p); return; }
+  if(auto && date === todayISO()){ p.currentPrice = price; p.lastPriceUpdate = new Date().toISOString(); p.priceSource = 'otomatik'; persistInvPositions(); }
   $('pos-symbol').value = ''; $('pos-qty').value = ''; $('pos-price').value = '';
-  UI.toast('Alım eklendi ve gider olarak kaydedildi');
+  $('pos-manual').open = false;
+  updatePosPreview();
+  UI.toast(`Eklendi: ${qty.toLocaleString('tr-TR')} adet ${symbol}, birim ${fmt(price, currency)}${auto ? ' (otomatik fiyat)' : ''}; gider olarak yazıldı`);
   renderPositionsList();
   renderInvestTotals();
 }
@@ -510,16 +565,23 @@ async function buyMorePosition(id){
     title: `${p.symbol} al`,
     fields: [
       { name: 'qty', label: 'Alınan adet / lot', type: 'number', step: 'any', min: '0' },
-      { name: 'price', label: `Alış fiyatı (${CUR_SYMBOL[cur]}, birim başı)`, type: 'number', step: 'any', min: '0', value: p.currentPrice || '' },
       { name: 'date', label: 'Alış tarihi', type: 'date', value: todayISO() },
+      { name: 'price', label: `Alış fiyatı (${CUR_SYMBOL[cur]}, birim başı) — isteğe bağlı`, type: 'number', step: 'any', min: '0', help: p.assetClass === 'fon' ? 'Fon fiyatı otomatik alınamıyor; buraya yazabilirsin.' : 'Boş bırakırsan fiyat internetten otomatik alınır.' },
       ...(cur !== 'TRY' ? [{ name: 'ledger', label: 'Deftere', type: 'select', value: currentPosLedger, options: [{ value: 'TRY', label: '₺ karşılığı (alış tarihindeki kurla)' }, { value: 'same', label: `${cur} olarak` }] }] : []),
     ],
     submitLabel: 'Alımı Kaydet',
-    validate: v => !(v.qty > 0) ? 'Adet gir' : !(v.price > 0) ? 'Fiyat gir' : !C.isValidISODate(v.date) ? 'Tarih geçersiz' : null,
+    validate: v => !(v.qty > 0) ? 'Adet gir' : (v.price != null && !(v.price > 0)) ? 'Fiyat geçersiz' : !C.isValidISODate(v.date) ? 'Tarih geçersiz' : null,
   });
   if(!r) return;
-  if(await recordPositionBuy(p, r.qty, r.price, r.date, r.ledger || 'TRY')){
-    UI.toast('Alım eklendi ve gider olarak kaydedildi');
+  let price = r.price, auto = false;
+  if(!(price > 0)){
+    const got = await resolveBuyPrice(p.assetClass, p.symbol, cur, r.date);
+    if(!got) return;
+    price = got.price; auto = got.auto;
+  }
+  if(await recordPositionBuy(p, r.qty, price, r.date, r.ledger || 'TRY')){
+    if(auto && r.date === todayISO()){ p.currentPrice = price; p.lastPriceUpdate = new Date().toISOString(); p.priceSource = 'otomatik'; persistInvPositions(); }
+    UI.toast(`Alım eklendi: birim ${fmt(price, cur)}${auto ? ' (otomatik fiyat)' : ''}; gider olarak yazıldı`);
     renderPositionsList();
     renderInvestTotals();
   }
@@ -557,12 +619,70 @@ async function deletePosition(id){
   });
 }
 
-// Yahoo Finance'in resmi olmayan ucu, ücretsiz bir aracı servis (allorigins) üzerinden.
+// Fiyatlar Yahoo Finance'in resmi olmayan ucundan, ücretsiz aracı servisler
+// üzerinden alınır (tarayıcı Yahoo'ya doğrudan bağlanamaz). Biri çalışmazsa
+// sıradakine geçilir; çalışan servis hatırlanır.
+const QUOTE_PROXIES = [
+  u => ({ url: `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}` }),
+  u => ({ url: `https://corsproxy.io/?url=${encodeURIComponent(u)}` }),
+  u => ({ url: `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}` }),
+  u => ({ url: `https://api.allorigins.win/get?url=${encodeURIComponent(u)}`, wrapped: true }),
+];
+let quoteProxyFirst = 0;
+async function fetchViaProxies(targetUrl){
+  for(let k = 0; k < QUOTE_PROXIES.length; k++){
+    const i = (quoteProxyFirst + k) % QUOTE_PROXIES.length;
+    const { url, wrapped } = QUOTE_PROXIES[i](targetUrl);
+    let d = await getJSON(url, 7000);
+    if(d && wrapped){ try{ d = JSON.parse(d.contents); }catch(e){ d = null; } }
+    if(d && d.chart && d.chart.result && d.chart.result[0]){ quoteProxyFirst = i; return d.chart.result[0]; }
+  }
+  return null;
+}
+function yahooSymbol(assetClass, symbol){ return assetClass === 'bist' ? `${symbol}.IS` : symbol; }
+
+// Birim fiyat: date bugünse anlık fiyat, değilse o günün (ya da öncesindeki son
+// işlem gününün) kapanışı. { price, currency } ya da null.
+const quoteCache = {};
+async function fetchQuote(assetClass, symbol, date){
+  if(!symbol || assetClass === 'fon') return null;
+  const today = !date || date === todayISO();
+  const key = `${assetClass}|${symbol}|${today ? 'now' : date}`;
+  const hit = quoteCache[key];
+  if(hit && Date.now() - hit.at < (today ? 5 * 60000 : 864e5)) return hit.q;
+  const base = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol(assetClass, symbol))}`;
+  let q = null;
+  if(today){
+    const r = await fetchViaProxies(`${base}?range=1d&interval=1d`);
+    const price = r && r.meta && r.meta.regularMarketPrice;
+    if(isFinite(price) && price > 0) q = { price, currency: r.meta.currency || null };
+  } else {
+    const d = C.parseISO(date);
+    const p2 = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate() + 1) / 1000);
+    const p1 = p2 - 10 * 86400;
+    const r = await fetchViaProxies(`${base}?period1=${p1}&period2=${p2}&interval=1d`);
+    const closes = r && r.indicators && r.indicators.quote && r.indicators.quote[0] && r.indicators.quote[0].close;
+    if(closes){
+      for(let i = closes.length - 1; i >= 0; i--){
+        if(isFinite(closes[i]) && closes[i] > 0){ q = { price: closes[i], currency: (r.meta && r.meta.currency) || null }; break; }
+      }
+    }
+  }
+  if(q) quoteCache[key] = { q, at: Date.now() };
+  return q;
+}
+// Yahoo'nun bildirdiği para birimi pozisyonunkiyle uyuşmuyorsa fiyat çevrilir.
+function quoteIn(q, cur){
+  if(!q) return null;
+  const qc = q.currency ? q.currency.toUpperCase() : cur;
+  if(qc === cur) return q.price;
+  if(!['TRY','USD','EUR'].includes(qc)) return null;
+  const a = getRate(qc), b = getRate(cur);
+  return a && b ? q.price * a / b : null;
+}
+
 async function fetchPositionPrice(p){
-  const ySymbol = p.assetClass === 'bist' ? `${p.symbol}.IS` : p.symbol;
-  const yahooUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ySymbol)}`;
-  const d = await getJSON(`https://api.allorigins.win/raw?url=${encodeURIComponent(yahooUrl)}`, 10000);
-  const price = d && d.chart && d.chart.result && d.chart.result[0] && d.chart.result[0].meta && d.chart.result[0].meta.regularMarketPrice;
+  const price = quoteIn(await fetchQuote(p.assetClass, p.symbol, null), positionCurrency(p));
   if(isFinite(price) && price > 0){
     p.currentPrice = price;
     p.lastPriceUpdate = new Date().toISOString();
@@ -571,6 +691,51 @@ async function fetchPositionPrice(p){
   }
   return false;
 }
+
+// Pozisyon formunda sembol ve adet yazılınca fiyat önizlemesi.
+let posPreviewSeq = 0, posPreviewTimer = null;
+function onPosFormInput(){
+  clearTimeout(posPreviewTimer);
+  posPreviewTimer = setTimeout(updatePosPreview, 350);
+}
+async function updatePosPreview(){
+  const el = $('pos-auto-price');
+  if(!el) return;
+  const seq = ++posPreviewSeq;
+  el.classList.remove('warn');
+  const symbol = C.cleanText($('pos-symbol').value, 20).toUpperCase();
+  const qty = C.parseNumber($('pos-qty').value);
+  const manual = C.parseNumber($('pos-price').value);
+  const date = C.isValidISODate($('pos-date').value) ? $('pos-date').value : todayISO();
+  const cur = currentPosClass === 'yabanci' ? currentPosCurrency : 'TRY';
+  const total = unit => qty > 0 ? ` · toplam <strong>${esc(fmt(unit * qty, cur))}</strong>` : '';
+  if(manual > 0){ el.innerHTML = `Girdiğin fiyat kullanılacak${total(manual)}`; return; }
+  if(currentPosClass === 'fon'){ el.textContent = 'Fon fiyatları otomatik alınamıyor; eklerken birim fiyatı soracağım.'; return; }
+  if(!symbol){ el.textContent = 'Fiyatı yazmana gerek yok: sembolü ve adedi gir, fiyat otomatik alınır.'; return; }
+  el.textContent = `${symbol} fiyatı alınıyor…`;
+  const price = quoteIn(await fetchQuote(currentPosClass, symbol, date), cur);
+  if(seq !== posPreviewSeq) return;
+  if(price > 0) el.innerHTML = `${esc(symbol)}: ${date === todayISO() ? 'güncel fiyat' : esc(formatDate(date)) + ' kapanışı'} <strong>${esc(fmt(price, cur))}</strong>${total(price)}`;
+  else { el.classList.add('warn'); el.textContent = `${symbol} için fiyat alınamadı. Sembolü kontrol et; eklerken fiyatı soracağım.`; }
+}
+
+// Fiyat boş bırakıldıysa otomatik alınır; alınamazsa sorulur. null = vazgeçildi.
+async function resolveBuyPrice(assetClass, symbol, cur, date){
+  UI.toast(`${symbol} fiyatı alınıyor…`);
+  const price = quoteIn(await fetchQuote(assetClass, symbol, date), cur);
+  if(price > 0) return { price, auto: true };
+  const r = await UI.form({
+    title: 'Fiyat alınamadı',
+    message: assetClass === 'fon'
+      ? `${symbol} için fon fiyatı otomatik alınamıyor. Birim alış fiyatını gir.`
+      : `${symbol} için ${date === todayISO() ? 'güncel fiyat' : 'o günün fiyatı'} internetten alınamadı (sembol yanlış olabilir ya da fiyat servisine şu an ulaşılamıyor). Birim alış fiyatını gir.`,
+    fields: [{ name: 'price', label: `Alış fiyatı (${CUR_SYMBOL[cur]}, birim başı)`, type: 'number', step: 'any', min: '0' }],
+    submitLabel: 'Ekle',
+    validate: v => !(v.price > 0) ? 'Geçerli bir fiyat gir' : null,
+  });
+  return r ? { price: r.price, auto: false } : null;
+}
+
 async function tryFetchPositionPrice(id){
   const p = invPositions.find(x => x.id === id);
   if(!p) return;

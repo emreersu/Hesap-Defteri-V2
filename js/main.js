@@ -19,7 +19,7 @@ UI.register({
   saveTheme, setupLock, removeLock, lockNow, saveAutoStockPrices,
   // yatırım
   setInvestTab, fetchLiveRates: () => fetchLiveRates(false), onRateInput, saveGoldPrices,
-  setFxType, setFxCurrency, addFxHolding, sellFxHolding, deleteFxHolding,
+  setFxType, setFxCurrency, addFxHolding, sellFxHolding, deleteFxHolding, onFxFormInput, onPosFormInput,
   setPosClass, setPosCurrency, setPosLedger, addPosition, updatePositionPrice, tryFetchPositionPrice,
   buyMorePosition, sellPosition, deletePosition,
   setDivCurrency, setDivLedger, addDividend, deleteDividend,

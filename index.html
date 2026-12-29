@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.frankfurter.dev https://xaus.com https://api.goldprice.dev https://api.allorigins.win; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.frankfurter.dev https://xaus.com https://api.goldprice.dev https://api.allorigins.win https://corsproxy.io https://api.codetabs.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Hesap Defteri v2</title>
 
@@ -17,7 +17,7 @@
 <meta name="apple-mobile-web-app-title" content="Hesap Defteri v2">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=2.0.1">
+<link rel="stylesheet" href="css/app.css?v=2.1.0">
 </head>
 <body>
 <div class="app">
@@ -390,7 +390,7 @@
       <div class="section">
         <div class="section-title">Hisse Fiyatları</div>
         <div class="field-check"><input type="checkbox" id="auto-stock-prices" data-change="saveAutoStockPrices"><label for="auto-stock-prices">Yatırım ekranı açılınca fiyatları otomatik çek</label></div>
-        <div class="field-help">Fiyatlar Yahoo Finance'ten, ücretsiz bir aracı servis (allorigins.win) üzerinden alınır. Bu servis hangi sembolleri sorguladığını görebilir ve kapanırsa fiyatlar alınamaz; o durumda fiyatı elle girebilirsin.</div>
+        <div class="field-help">Hisse fiyatları Yahoo Finance'ten, ücretsiz aracı servisler (allorigins.win, corsproxy.io, codetabs.com) üzerinden alınır; biri çalışmazsa sıradaki denenir. Bu servisler hangi sembolleri sorguladığını görebilir. Hiçbirine ulaşılamazsa fiyatı elle girebilirsin. Fon fiyatları otomatik alınamıyor.</div>
       </div>
 
       <div class="section about">
@@ -469,22 +469,26 @@
 
         <div class="field" id="fx-goldtype-field" style="display:none;">
           <label for="fx-goldtype">Altın Türü</label>
-          <select id="fx-goldtype"></select>
+          <select id="fx-goldtype" data-change="onFxFormInput"></select>
           <div class="gold-disclaimer">Ziynet altın fiyatı girmediysen değer, saf altın ağırlığı üzerinden gram altın fiyatına göre yaklaşık hesaplanır — işçilik farkı nedeniyle gerçek fiyattan sapabilir.</div>
         </div>
 
         <div class="field">
           <label for="fx-qty" id="fx-qty-label">Miktar</label>
-          <input inputmode="decimal" autocomplete="off" type="text" id="fx-qty" placeholder="0">
-        </div>
-        <div class="field">
-          <label for="fx-cost">Maliyet — Toplam Alış Fiyatı (₺)</label>
-          <input inputmode="decimal" autocomplete="off" type="text" id="fx-cost" placeholder="boş bırakırsan o günün kuruyla hesaplanır">
+          <input inputmode="decimal" autocomplete="off" type="text" id="fx-qty" placeholder="0" data-input="onFxFormInput" aria-describedby="fx-auto-price">
+          <div class="auto-price" id="fx-auto-price" aria-live="polite"></div>
         </div>
         <div class="field">
           <label for="fx-date">Tarih</label>
-          <input type="date" id="fx-date">
+          <input type="date" id="fx-date" data-change="onFxFormInput">
         </div>
+        <details class="manual-price" id="fx-manual">
+          <summary>Farklı bir fiyattan aldım</summary>
+          <div class="field">
+            <label for="fx-cost">Ödediğin toplam tutar (₺)</label>
+            <input inputmode="decimal" autocomplete="off" type="text" id="fx-cost" placeholder="boş bırakırsan güncel fiyattan hesaplanır" data-input="onFxFormInput">
+          </div>
+        </details>
         <button class="save-btn neutral small" data-action="addFxHolding">Varlık Ekle</button>
 
         <div class="section-title" style="margin-top:10px;">Varlıklarım</div>
@@ -510,11 +514,18 @@
 
         <div class="field">
           <label for="pos-symbol" id="pos-symbol-label">Sembol (örn. EREGL)</label>
-          <input type="text" id="pos-symbol" placeholder="BIST'te / borsada listelendiği gibi yaz">
+          <input type="text" id="pos-symbol" placeholder="BIST'te / borsada listelendiği gibi yaz" autocapitalize="characters" autocomplete="off" data-change="onPosFormInput">
         </div>
-        <div class="field"><label for="pos-qty" id="pos-lot-label">Lot / Adet</label><input inputmode="decimal" autocomplete="off" type="text" id="pos-qty"></div>
-        <div class="field"><label for="pos-price" id="pos-price-label">Alış Fiyatı (₺, birim başı)</label><input inputmode="decimal" autocomplete="off" type="text" id="pos-price"></div>
-        <div class="field"><label for="pos-date">Alış Tarihi</label><input type="date" id="pos-date"></div>
+        <div class="field">
+          <label for="pos-qty" id="pos-lot-label">Lot / Adet</label>
+          <input inputmode="decimal" autocomplete="off" type="text" id="pos-qty" data-input="onPosFormInput" aria-describedby="pos-auto-price">
+          <div class="auto-price" id="pos-auto-price" aria-live="polite"></div>
+        </div>
+        <div class="field"><label for="pos-date">Alış Tarihi</label><input type="date" id="pos-date" data-change="onPosFormInput"></div>
+        <details class="manual-price" id="pos-manual">
+          <summary>Farklı bir fiyattan aldım</summary>
+          <div class="field"><label for="pos-price" id="pos-price-label">Alış Fiyatı (₺, birim başı)</label><input inputmode="decimal" autocomplete="off" type="text" id="pos-price" placeholder="boş bırakırsan güncel fiyat kullanılır" data-input="onPosFormInput"></div>
+        </details>
         <div class="field" id="pos-ledger-field" style="display:none;">
           <span class="group-label" id="gl-pos-ledger">Deftere nasıl yazılsın?</span>
           <div class="method-toggle" role="group" aria-labelledby="gl-pos-ledger">
@@ -524,7 +535,7 @@
           <div class="field-help">₺ karşılığı seçilirse işlem tarihindeki kur kullanılır ve kayda yazılır.</div>
         </div>
         <button class="save-btn neutral small" data-action="addPosition">Alım Ekle</button>
-        <div class="section-sub">Aynı sembolü tekrar eklersen, mevcut pozisyona yeni bir alım olarak eklenir ve ağırlıklı ortalama maliyet otomatik güncellenir.</div>
+        <div class="section-sub">Sadece sembolü ve adedi yazman yeterli: alış fiyatı internetten otomatik alınır. Fiyat alınamazsa (örneğin fonlarda) eklerken sorulur. Aynı sembolü tekrar eklersen mevcut pozisyona yeni bir alım olarak eklenir.</div>
 
         <div class="section-title" style="margin-top:20px;">Pozisyonlarım</div>
         <div class="section-sub">Her pozisyonda güncel fiyatı elle girebilir, satış yapabilir ya da fiyat çekmeyi deneyebilirsin. Fiyatın en son ne zaman alındığı her pozisyonun altında yazar.</div>
@@ -642,11 +653,11 @@
   </nav>
 </div>
 
-<script src="js/core.js?v=2.0.1"></script>
-<script src="js/storage.js?v=2.0.1"></script>
-<script src="js/ui.js?v=2.0.1"></script>
-<script src="js/app.js?v=2.0.1"></script>
-<script src="js/invest.js?v=2.0.1"></script>
-<script src="js/main.js?v=2.0.1"></script>
+<script src="js/core.js?v=2.1.0"></script>
+<script src="js/storage.js?v=2.1.0"></script>
+<script src="js/ui.js?v=2.1.0"></script>
+<script src="js/app.js?v=2.1.0"></script>
+<script src="js/invest.js?v=2.1.0"></script>
+<script src="js/main.js?v=2.1.0"></script>
 </body>
 </html>

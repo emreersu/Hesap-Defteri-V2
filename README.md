@@ -40,6 +40,14 @@ Adres: https://emreersu.github.io/Hesap-Defteri-V2/
 Eklenen özellikler: hareketlerde arama ve filtre, Excel için CSV dışa aktarma, defterde USD,
 taksitli gider, PIN ile uygulama kilidi, koyu tema.
 
+## 2.1.0: Alımlarda otomatik fiyat
+
+- Döviz, altın ve hisse alırken yalnızca ne aldığını ve ne kadar aldığını yazman yeterli. Kur, altın fiyatı ya da hisse fiyatı o anda internetten alınır ve tutar formun altında önceden gösterilir.
+- Geçmiş tarihli alımlarda döviz için o günün kuru, hisse için o günün kapanış fiyatı kullanılır.
+- Farklı bir fiyattan aldıysan "Farklı bir fiyattan aldım" bölümünden kendi tutarını girebilirsin.
+- Fiyat alınamazsa (bağlantı yok, sembol yanlış, fon) eklerken sorulur.
+- Hisse fiyatı için birden fazla aracı servis sırayla denenir.
+
 ## Geliştirme
 
 Derleme adımı yok; dosyalar olduğu gibi yayınlanır.

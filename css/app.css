@@ -18,10 +18,10 @@
     --bar:#16302B;
     --on-bar:#FFFDF8;
     --on-bar-soft:#AFC4BE;
-    --note-ink:var(--note-ink);
-    --alert-ink:var(--alert-ink);
-    --alert-line:var(--alert-line);
-    --note-line:var(--note-line);
+    --note-ink:#5C4700;
+    --alert-ink:#6B2015;
+    --alert-line:#E3B3A9;
+    --note-line:#E3CE8C;
     color-scheme:light;
   }
   /* Koyu tema: telefonun ayarına göre ya da Ayarlar'dan seçilerek */
@@ -548,3 +548,14 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
 .closed-list summary{cursor:pointer;color:var(--ink-soft);font-weight:600;padding:6px 0;}
 .budget-item .lbl-text{flex:1;font-size:13.5px;color:var(--ink);}
 .rate-row input{background:var(--white);color:var(--ink);}
+
+/* Otomatik fiyat önizlemesi ve "farklı fiyattan aldım" */
+.auto-price{font-size:12.5px;color:var(--ink-soft);margin-top:6px;min-height:1em;line-height:1.45;}
+.auto-price strong{color:var(--ink);font-weight:600;}
+.auto-price.warn{color:var(--rust);}
+.manual-price{margin:-2px 0 14px;}
+.manual-price summary{cursor:pointer;font-size:13px;color:var(--ink-soft);padding:6px 0;list-style:none;}
+.manual-price summary::-webkit-details-marker{display:none;}
+.manual-price summary::before{content:'＋ ';}
+.manual-price[open] summary::before{content:'− ';}
+.manual-price[open] summary{margin-bottom:6px;}

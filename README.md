@@ -1,3 +1,53 @@
 # Hesap Defteri v2
 
-Kurulum sürüyor.
+Kişisel gelir, gider ve yatırım defteri. Eski **Bütçe Defteri** uygulamasının
+([Hesap-Defteri](https://github.com/emreersu/Hesap-Defteri)) geliştirilmiş, ayrı
+çalışan ikinci sürümü.
+
+Adres: https://emreersu.github.io/Hesap-Defteri-V2/
+
+## Eski uygulamayla ilişkisi
+
+- Eski depo ve eski uygulama hiç değiştirilmedi. Telefondaki eski uygulama aynen çalışmaya devam eder.
+- İki uygulama aynı alan adında (`emreersu.github.io`) olduğu için tarayıcı deposunu paylaşır. Çakışmasınlar diye:
+  - v2'nin tüm kayıtları `hd2_` ile başlayan anahtarlarda durur (eskisi `butce_` kullanır).
+  - v2 eski uygulamanın kayıtlarına hiç yazmaz ve onları silmez. Yalnızca Ayarlar → **Eski Uygulamadan Kopyala** seçilirse okur.
+  - v2'nin service worker'ı yalnızca `/Hesap-Defteri-V2/` klasörünü kapsar ve yalnızca `hesap-defteri-v2-` ile başlayan önbellekleri temizler.
+- Verileri taşımak için: v2'de Ayarlar → **Eski Uygulamadan Kopyala**. iPhone'da ana ekrana eklenmiş uygulamalar verilerini ayrı tuttuğu için bu bulamazsa, eski uygulamada Ayarlar → Dışa Aktar ile yedek al, v2'de **Yedekten Geri Yükle** ile yükle.
+
+## v1'e göre neler değişti
+
+| # | Sorun (analiz) | v2'deki çözüm |
+|---|---|---|
+| 1 | Kur ve fiyatlar önbellekte donuyordu | Service worker dış adreslere (kur, altın, hisse) hiç karışmaz; yalnızca başarılı yanıtlar önbelleğe girer |
+| 2 | Veri tek tarayıcıda, kayıt hataları sessiz | Her kayıt hatasında görünür uyarı; kalıcı depolama izni; Özet'te yedek hatırlatması; paylaş menüsüyle yedek (Drive/iCloud/e-posta); günlük otomatik kopyalar (IndexedDB, son 12) |
+| 3 | Yedek yükleme doğrulamasız | Her kayıt kontrol edilir (tutar sayıya çevrilir, tarih, tür, para birimi), hatalılar listelenir; sürüm kontrolü; yüklemeden önce otomatik kopya ve "Geri al" |
+| 4 | Tarih saat dilimine göre kayıyordu | Tüm tarihler yerel saatle `YYYY-AA-GG` metni olarak; ay/yıl karşılaştırmaları metinle (Türkiye dışında da doğru) |
+| 5 | Kategori adları kaçışsız, `onclick` kesme işaretinde bozuluyordu | Her metin kaçışlanır; satır içi `onclick` yok, tek olay dinleyicisi; İçerik Güvenlik Politikası (CSP) |
+| 6 | Kur yoksa yatırım kaydı deftere yazılmıyordu | Kur yoksa ₺ tutarı sorulur; geçmiş tarihli işlemde o günün kuru kullanılır ve kayda yazılır; istenirse kendi para biriminde yazılır |
+| 7 | Silme onaysız ve geri alınamaz | Her silmede "Geri al"; yatırım silerken bağlı defter kayıtları sorulur; döviz/altın için satış akışı |
+| 8 | Tekrarlayan giderler açılmayan ayları atlıyordu | Kaçan aylar da eklenir; gelir, EUR/USD, düzenleme, bitiş ayı, "ayın son günü" |
+| 9 | İki farklı euro kuru | Tek kur kaynağı (canlı/elle düzeltilmiş, yoksa yedek kur); bütçe limitleri tüm para birimlerini ₺ karşılığıyla sayar |
+| 10 | Ondalıklı para hesapları | Toplamlar kuruş cinsinden tam sayıyla |
+| 11 | Hisse fiyatları sırayla, yazı tipleri Google'dan | Fiyatlar paralel çekilir, son güncelleme zamanı ve "eski olabilir" uyarısı; otomatik çekme kapatılabilir; yazı tipleri depoda |
+| 12 | Tek dosya, test yok, `pickedYear` tanımsız | Kod `js/` altında modüllere bölündü; `tests/core.test.js` |
+| 13 | Erişilebilirlik | Yakınlaştırma açık, etiketler kutulara bağlı, `aria-pressed`, ekran okuyucu metinleri, klavye ile gezinme |
+| 14 | `prompt()` kutuları | Uygulamanın kendi formları, tarih seçici, hatalı girişte uyarı |
+| 15 | Güncellemeler geç geliyordu | Sayfa önce ağdan gelir, dosyalar sürümlü; çevrimdışı göstergesi |
+| 16 | Ziynet altın işçiliksiz | Çeyrek/yarım/tam/Ata için kuyumcu fiyatı girilebilir |
+| 17 | Takvim birikimi defterden bağımsız, ay 30 gün | Birikim isteğe bağlı olarak "Tasarruf" gideri yazılır; ay hesabı takvim ayıyla |
+
+Eklenen özellikler: hareketlerde arama ve filtre, Excel için CSV dışa aktarma, defterde USD,
+taksitli gider, PIN ile uygulama kilidi, koyu tema.
+
+## Geliştirme
+
+Derleme adımı yok; dosyalar olduğu gibi yayınlanır.
+
+```
+node tests/core.test.js
+TZ=America/New_York node tests/core.test.js
+```
+
+Yeni sürüm yayınlarken `service-worker.js` içindeki `VERSION`, `index.html` içindeki `?v=` değerleri
+ve `js/app.js` içindeki `APP_VERSION` birlikte artırılmalı.

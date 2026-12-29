@@ -6,14 +6,14 @@
 :root{
     --ink:#16302B;
     --ink-soft:#3E5850;
-    --paper:#F6F1E7;
-    --paper-line:#D8CFBA;
-    --paper-dim:#EFE8D8;
+    --paper:#FAF9F6;
+    --paper-line:#E1DED6;
+    --paper-dim:#F1EFEA;
     --gold:#B98900;
-    --gold-soft:#F1E4BE;
+    --gold-soft:#F6EDD2;
     --rust:#A63D2F;
-    --rust-soft:#F3DFDA;
-    --white:#FFFDF8;
+    --rust-soft:#F7E6E2;
+    --white:#FFFFFF;
     --green:#1E6B4E;
     --bar:#16302B;
     --on-bar:#FFFDF8;

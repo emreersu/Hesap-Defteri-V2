@@ -40,6 +40,10 @@ Adres: https://emreersu.github.io/Hesap-Defteri-V2/
 Eklenen özellikler: hareketlerde arama ve filtre, Excel için CSV dışa aktarma, defterde USD,
 taksitli gider, PIN ile uygulama kilidi, koyu tema.
 
+## 2.3.1: Daha açık arka plan
+
+- Açık temada krem/bej zemin yerine neredeyse beyaz, nötr bir zemin; kartlar beyaz. Koyu tema aynı.
+
 ## 2.3.0: Gösterim para birimi
 
 - Ayarlar → Gösterim para birimi ya da Özet'teki ₺ € $ düğmeleriyle bütün tutarlar, grafikler, bütçeler ve toplamlar seçilen para biriminde gösterilir.

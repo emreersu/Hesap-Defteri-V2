@@ -5,7 +5,7 @@
 'use strict';
 const C = window.Core;
 const S = window.Store;
-const APP_VERSION = '2.3.4';
+const APP_VERSION = '2.3.5';
 const CURRENCIES = C.CURRENCIES; // ['TRY','EUR','USD']
 const CUR_SYMBOL = { TRY: '₺', EUR: '€', USD: '$' };
 const CUR_NAME = { TRY: 'Türk Lirası', EUR: 'Euro', USD: 'Dolar' };

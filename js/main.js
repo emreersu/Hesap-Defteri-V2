@@ -177,6 +177,12 @@ function updateOnline(){ $('offline-badge').hidden = navigator.onLine !== false;
 window.addEventListener('online', updateOnline);
 window.addEventListener('offline', updateOnline);
 
+// ---------- yakınlaştırmayı engelle (iPhone) ----------
+// Safari kullanıcı ölçeklemesini her zaman tam kapatmaz; iki parmakla yakınlaştırma burada durdurulur
+// (çift dokunmayı CSS'teki touch-action kapatır, tıklamalar etkilenmez).
+['gesturestart','gesturechange','gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+document.addEventListener('touchmove', e => { if(e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
+
 // ---------- açılış ----------
 function init(){
   S.setErrorHandler(onStorageError);

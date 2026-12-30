@@ -1,7 +1,7 @@
 {
-  "name": "Hesap Defteri v2",
-  "short_name": "Hesap v2",
-  "description": "Kişisel gelir, gider ve yatırım takibi için defter uygulaması (v2).",
+  "name": "Hesap Defteri",
+  "short_name": "Hesap Defteri",
+  "description": "Kişisel gelir, gider ve yatırım takibi için defter uygulaması.",
   "start_url": "./index.html",
   "scope": "./",
   "id": "./",

@@ -40,6 +40,10 @@ Adres: https://emreersu.github.io/Hesap-Defteri-V2/
 Eklenen özellikler: hareketlerde arama ve filtre, Excel için CSV dışa aktarma, defterde USD,
 taksitli gider, PIN ile uygulama kilidi, koyu tema.
 
+## 2.3.4
+
+- Ana ekran simgesinin adı "Hesap Defteri" oldu (önce "Hesap v2").
+
 ## 2.3.3
 
 - Üst başlıktaki "v2" etiketi kaldırıldı.
